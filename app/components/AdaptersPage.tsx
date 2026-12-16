@@ -7,6 +7,7 @@ import { Check, CheckSquare, ChevronDown, Download, ExternalLink, FileUp, Folder
 import { useI18n } from '../context/I18nContext';
 import { poll } from '../services/poll';
 import { MUSIC_CATALOGUE_CHANGED, useCatalogueRevision, useProfileCatalog } from '../services/nativeMusicProfiles';
+import { isFlashProfile } from '../services/flashModel';
 import { openExternal } from '../services/externalLinks';
 import { ConfirmDialog } from './ConfirmDialog';
 import { TrainingPanel } from './TrainingPanel';
@@ -489,7 +490,7 @@ function FlashAdapterInventory() {
   const { language } = useI18n();
   const revision = useCatalogueRevision();
   const catalog = useProfileCatalog('hotstep', revision);
-  const flashProfiles = catalog?.data?.profiles.filter(profile => profile.recipe?.trainer === 'flash-lm-train') ?? [];
+  const flashProfiles = catalog?.data?.profiles.filter(profile => isFlashProfile(profile) && profile.recipe?.trainer === 'flash-lm-train') ?? [];
   const adapters = new Map<string, string>();
   for (const profile of flashProfiles) {
     for (const [name, slot] of Object.entries(profile.adapter_slots ?? {})) {
