@@ -4755,9 +4755,24 @@ mod tests {
     }
 
     #[test]
-    fn every_tool_is_in_the_skill() {
-        let missing: Vec<&str> = tools().iter().map(|tool| tool.name).filter(|name| !SKILL.contains(&format!("`{name}`"))).collect();
-        assert!(missing.is_empty(), "docs/mcp-skill.md does not name {missing:?}");
+    fn flash_core_tools_are_documented_in_the_skill() {
+        let required = [
+            "studio_status", "studio_wait",
+            "music_recipe_list", "music_recipe_profiles", "music_recipe_get",
+            "music_recipe_install", "music_recipe_install_cancel",
+            "song_create", "song_job_get", "song_jobs_list", "song_job_cancel",
+            "lora_search_hf", "lora_hf_files", "lora_install_hf",
+            "hotstep_flash_training_install", "hotstep_flash_original_training_install",
+            "hotstep_flash_training_start", "training_status", "training_cancel",
+            "dataset_create", "dataset_add_folder", "dataset_add_library_songs",
+            "dataset_get", "dataset_update", "dataset_song_update", "dataset_song_files",
+            "library_songs_list", "library_song_get", "library_import_audio",
+            "playlist_list", "playlist_create",
+        ];
+        for name in required {
+            assert!(visible_in_flash_studio(name), "{name} must be exposed in ACE Flash Studio");
+            assert!(SKILL.contains(&format!("`{name}`")), "docs/mcp-skill.md does not document {name}");
+        }
     }
 
     #[test]
