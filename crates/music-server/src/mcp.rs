@@ -1140,8 +1140,7 @@ fn id_only(name: &str, what: &str) -> Value {
 }
 
 fn hub_family_schema() -> Value {
-    json!({"type": "string", "enum": crate::adapters::hub_families().into_keys().collect::<Vec<_>>(),
-        "default": crate::PRIMARY_MUSIC_ENGINE_ID})
+    json!({"type": "string", "const": "ace-music-v1-flash", "default": "ace-music-v1-flash"})
 }
 
 fn hub_family_query(args: &Value) -> Result<String, String> {
@@ -1298,6 +1297,45 @@ fn dataset_file(path: &Path) -> bool {
 
 fn file_name(path: &Path) -> String {
     path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| "audio".into())
+}
+
+/// Keep MCP discovery and invocation aligned with this one-model product.
+fn visible_in_flash_studio(name: &str) -> bool {
+    if name.starts_with("models_") || name.starts_with("music_pair_")
+        || name.starts_with("native_music_") || name.starts_with("audio_cpp_")
+        || name.starts_with("ace_") || name.starts_with("minimax_")
+        || name.starts_with("controlfoley_") || name.starts_with("sound_effect_")
+        || name.starts_with("rvc_training_")
+    {
+        return false;
+    }
+    if name.starts_with("hotstep_") {
+        return matches!(name,
+            "hotstep_flash_training_install"
+                | "hotstep_flash_original_training_install"
+                | "hotstep_flash_training_start"
+        );
+    }
+    if name.starts_with("lora_") && !matches!(name,
+        "lora_search_hf" | "lora_hf_files" | "lora_install_hf"
+    ) {
+        return false;
+    }
+    if matches!(name,
+        "engine_hip_status" | "engine_hip_install" | "engine_hip_cancel"
+            | "engine_options_get" | "engine_options_set"
+            | "engine_fitted_cache_reset" | "engine_restart"
+            | "engine_pause" | "engine_resume"
+            | "dataset_prepare" | "dataset_prepare_train_after"
+            | "training_pack_cancel" | "training_pack_install"
+            | "training_own_base_reveal" | "training_own_base_cancel"
+            | "training_start" | "training_continue"
+            | "training_checkpoints_listen" | "training_checkpoint_install"
+            | "training_run_delete"
+    ) {
+        return false;
+    }
+    true
 }
 
 fn tools() -> &'static [Tool] {
@@ -2482,19 +2520,19 @@ fn tools() -> &'static [Tool] {
             },
             Tool {
                 name: "lora_search_hf",
-                description: "Search Hugging Face for LoRA by family. Check the files with the same family before installation.",
+                description: "Search Hugging Face for adapters compatible with ACE Music V1 Flash · HOT-Step · BF16 only.",
                 schema: || object(json!({ "q": { "type": "string" }, "family": hub_family_schema() }), &[]),
                 call: |args| get(format!("/v1/adapters/hub?q={}{}", segment(args.get("q").and_then(Value::as_str).unwrap_or_default()), hub_family_query(args)?)),
             },
             Tool {
                 name: "lora_hf_files",
-                description: "The adapter files in one Hugging Face repository.",
+                description: "List only ACE Music V1 Flash-compatible adapter files in one Hugging Face repository.",
                 schema: || object(json!({ "repo": { "type": "string", "description": "owner/name" }, "family": hub_family_schema() }), &["repo"]),
                 call: |args| get(format!("/v1/adapters/hub/files?repo={}{}", segment(&text(args, "repo")?), hub_family_query(args)?)),
             },
             Tool {
                 name: "lora_install_hf",
-                description: "Download adapter files from a Hugging Face repository into the studio.",
+                description: "Download validated ACE Music V1 Flash LM or DiT LoRA files from Hugging Face.",
                 schema: || object(json!({ "repo": { "type": "string" }, "family": hub_family_schema(), "revision": { "type": "string", "description": "Commit SHA returned by the file listing" }, "paths": { "type": "array", "items": { "type": "string" } } }), &["repo", "paths"]),
                 call: |args| post("/v1/adapters/hub/install".into(), args.clone()),
             },
@@ -4284,7 +4322,8 @@ pub async fn handle(headers: HeaderMap, body: axum::body::Bytes) -> Response {
             }
         }
         "tools/list" => {
-            let list: Vec<Value> = tools().iter().map(|tool| json!({ "name": tool.name, "title": tool_title(tool.name), "description": tool.description, "inputSchema": (tool.schema)(), "annotations": annotations(tool.name) })).collect();
+            let list: Vec<Value> = tools().iter().filter(|tool| visible_in_flash_studio(tool.name))
+                .map(|tool| json!({ "name": tool.name, "title": tool_title(tool.name), "description": tool.description, "inputSchema": (tool.schema)(), "annotations": annotations(tool.name) })).collect();
             rpc(id, cacheable(json!({ "tools": list })))
         }
         "tools/call" => {
@@ -4292,7 +4331,7 @@ pub async fn handle(headers: HeaderMap, body: axum::body::Bytes) -> Response {
             seen(name);
             let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
             let answer = |text: String, error: bool| tool_result(id.clone(), text, None, error);
-            let Some(tool) = tools().iter().find(|tool| tool.name == name) else {
+            let Some(tool) = tools().iter().find(|tool| tool.name == name && visible_in_flash_studio(tool.name)) else {
                 return rpc_error(id, -32602, format!("Unknown tool: {name}; tools/list names them all."));
             };
             // a tool may read a file or walk a folder before its call: off the runtime
