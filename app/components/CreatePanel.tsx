@@ -114,7 +114,7 @@ import Combobox from './kit/Combobox';
 import { WorkProgress } from './WorkProgress';
 import { audioCppMiniMax, isMusicEngine, isProfileMusicEngine, miniMaxOutputFormat, profileMusicEngines, nativeGenerationSettings, savedMusicProfile, useNativeMusicProfiles } from '../services/nativeMusicProfiles';
 import { groupRecipes, recipeKey, recipeCatalogue, managedRecipe, preferredRoute, preferredVariant, recipeParameters, reuseRecipeInputs, invalidFields, fieldLabel, type RecipeRoute } from '../services/musicRecipes';
-import { FLASH_PROFILE_ID, FLASH_PROFILE_LABEL, isFlashProfile } from '../services/flashModel';
+import { FLASH_PROFILE_LABEL, isFlashProfile } from '../services/flashModel';
 import { MusicRecipeControls, RecipeAttribution, RecipePicker, RecipePromptExamples, RecipeScorePicker } from './MusicRecipeControls';
 import { recipeText, useSavedScore } from '../i18n/musicRecipes';
 import { textEditorStrings } from '../i18n/textEditor';
