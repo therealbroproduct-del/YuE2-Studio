@@ -151,7 +151,7 @@ interface CreatePanelProps {
   musicEngine?: MusicEngine;
   onMusicEngineChange?: (engine: MusicEngine) => void;
   flashOnly?: boolean;
-  onPairBadge ?= (badge: import('../services/musicPair').PairBadge | undefined) => void;
+  onPairBadge?: (badge: import('../services/musicPair').PairBadge | undefined) => void;
   onOpenEngines?: (engine: MusicEngine | 'updates') => void;
   isGenerating: boolean;
   generationPaused?: boolean;
