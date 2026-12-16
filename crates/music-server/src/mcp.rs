@@ -3775,6 +3775,12 @@ fn tools() -> &'static [Tool] {
                 call: |_| post("/v1/training/hotstep-flash/install".into(), json!({})),
             },
             Tool {
+                name: "hotstep_flash_original_training_install",
+                description: "Install the original-audio preparation tools for HOT-Step Flash. Only after explicit user approval. Check training_status for readiness.",
+                schema: nothing,
+                call: |_| post("/v1/training/hotstep-flash/original/install".into(), json!({})),
+            },
+            Tool {
                 name: "hotstep_flash_training_start",
                 description: "Train a Flash LM or DiT LoRA on new synthetic songs, not source recordings. Only after explicit user approval. Use a ready hotstep_cover_profiles entry with recipe.trainer=flash-lm-train. Monitor with training_status.",
                 schema: || object(json!({
