@@ -2169,7 +2169,6 @@ function AppContent() {
         // is a decision to make, and an engine coming up is a wait to sit
         // through. They used to be the same page, which made a running studio
         // look like it owed 26 GB.
-        if (nativeModels === 'offline') return <StudioOffline />;
         if (!nativeSetupReady && !enteredOtherEditor && setupQuery.data?.engine_paused !== true) {
           // Until the studio has answered, and while the engine is coming up,
           // this is a wait - not a decision. The download page appears only
