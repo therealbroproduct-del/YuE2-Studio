@@ -159,6 +159,10 @@ export interface TrainingState {
   pack: PackFile[];
   pack_ready: boolean;
   flash_trainer_ready?: boolean;
+  /** Whether this OS/GPU has a packaged original-audio Flash preparation runtime. */
+  flash_original_supported?: boolean;
+  /** Whether the tokenizer, token head, latent encoder and preparation runtime are installed. */
+  flash_original_ready?: boolean;
   flash_limits?: { max_seconds: number; frames_per_second: number; dit_min_frames: number };
   trainer_weights_ready?: boolean;
   training_shared_weights_ready?: boolean;

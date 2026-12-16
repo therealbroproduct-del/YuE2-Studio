@@ -16,13 +16,16 @@ const copy: Record<string, string[]> = {
   ko: ['스타일과 가사로 학습용 새 곡을 생성합니다. 원본 오디오는 쓰지 않습니다.', '모델에서 HOT-Step Flash 세트를 설치하세요.', '고급', '검증 곡 수', '저장 간격', '준비 단계', '토큰 창', '블록 크기', '깊이', '스타일 포함', '일치하는 곡', '스타일, 가사, 길이 확인', '가중치 감소'],
 };
 
-const sourceCopy: Record<string, { label: string; original: string; generated: string; confirmOriginal: string; confirmGenerated: string }> = {
+const sourceCopy: Record<string, { label: string; original: string; generated: string; confirmOriginal: string; confirmGenerated: string; installOriginal: string; originalNotReady: string; unsupported: string }> = {
   en: {
     label: 'Audio source',
     original: 'Use original recordings from the dataset',
     generated: 'Generate new songs from styles and lyrics',
     confirmOriginal: 'I confirm training on the original audio recordings in this dataset.',
     confirmGenerated: 'I confirm generating new songs from the dataset styles and lyrics.',
+    installOriginal: 'Install original-audio preparation for Flash',
+    originalNotReady: 'Install the preparation models and runtime before training on original recordings.',
+    unsupported: 'Original-audio preparation is currently packaged for Windows with a supported NVIDIA CUDA driver.',
   },
   ru: {
     label: 'Источник аудио',
@@ -30,6 +33,9 @@ const sourceCopy: Record<string, { label: string; original: string; generated: s
     generated: 'Создавать новые песни по стилям и текстам',
     confirmOriginal: 'Подтверждаю обучение на исходных аудиозаписях этого датасета.',
     confirmGenerated: 'Подтверждаю генерацию новых песен по стилям и текстам датасета.',
+    installOriginal: 'Установить подготовку оригинального аудио для Flash',
+    originalNotReady: 'Перед обучением на исходных записях нужно установить модели и runtime подготовки.',
+    unsupported: 'Подготовка оригинального аудио пока доступна в сборке Windows с поддерживаемым драйвером NVIDIA CUDA.',
   },
 };
 
@@ -79,7 +85,14 @@ export function FlashTraining({ dataset, state, busy, language, labels, card, co
   const [target, setTarget] = useState<'lm' | 'dit'>('lm');
   const [source, setSource] = useState<FlashTrainingSource>('original_audio');
   const sourceText = sourceCopy[language] ?? sourceCopy.en;
-  const sourceHint = (sourceHelp[language] ?? sourceHelp.en)[source === 'original_audio' ? 'original' : 'generated'];
+  const originalSupported = state.flash_original_supported !== false;
+  const originalReady = state.flash_original_ready === true;
+  const effectiveSource: FlashTrainingSource = originalSupported ? source : 'generate_from_prompts';
+  const sourceHint = !originalSupported
+    ? sourceText.unsupported
+    : effectiveSource === 'original_audio' && !originalReady
+      ? sourceText.originalNotReady
+      : (sourceHelp[language] ?? sourceHelp.en)[effectiveSource === 'original_audio' ? 'original' : 'generated'];
   const dit = target === 'dit';
   const [targetLabel, accumLabel, windowLabel] = targetLabels[language] ?? targetLabels.en;
   const [choice, choose] = useState('');
@@ -99,6 +112,12 @@ export function FlashTraining({ dataset, state, busy, language, labels, card, co
       setConfirmedAt(null);
     }
   }, [profile, supportsDit, dit]);
+  useEffect(() => {
+    if (!originalSupported && source !== 'generate_from_prompts') {
+      setSource('generate_from_prompts');
+      setConfirmedAt(null);
+    }
+  }, [originalSupported, source]);
   const limits = state.flash_limits;
   const matching = dataset.items.filter(item => item.style.includes(settings.caption_filter));
   const maxHoldout = matching.length - 1;
@@ -112,7 +131,7 @@ export function FlashTraining({ dataset, state, busy, language, labels, card, co
       if (install) { await installFlashTraining(); onRefresh(); }
       else {
         const { accum, holdout, chunk, ...common } = settings;
-        await startFlashTraining(dataset, profile, { ...common, target, ...(dit ? { accum } : { holdout, chunk }) }, source, confirmed);
+        await startFlashTraining(dataset, profile, { ...common, target, ...(dit ? { accum } : { holdout, chunk }) }, effectiveSource, confirmed);
         onStarted();
       }
     } catch (e) { onError(e instanceof Error ? e.message : String(e)); }
@@ -130,7 +149,8 @@ export function FlashTraining({ dataset, state, busy, language, labels, card, co
   const downloading = state.download && !state.download.done;
   if (!state.flash_trainer_ready) return <button type="button" disabled={busy || sending || !!downloading} className={primary}
     onClick={() => void perform(true)}>{shared[downloading ? 5 : 4]}</button>;
-  const canTrain = confirmed && (!dit || supportsDit) && !busy && !sending && !invalid && !invalidHoldout && profiles.some(p => p.id === profile);
+  const canTrain = confirmed && (effectiveSource !== 'original_audio' || originalReady)
+    && (!dit || supportsDit) && !busy && !sending && !invalid && !invalidHoldout && profiles.some(p => p.id === profile);
   return <form className={card + ' space-y-3'} onSubmit={e => { e.preventDefault(); if (canTrain) void perform(false); }}>
     <Select<string> label="ACE Music V1 Flash · HOT-Step" inputClassName={control} value={profile}
       options={profiles.map(p => ({ value: p.id, label: p.label }))} onChange={id => {
@@ -141,9 +161,9 @@ export function FlashTraining({ dataset, state, busy, language, labels, card, co
         }
         confirm(false);
       }} />
-    <Select<FlashTrainingSource> label={sourceText.label} inputClassName={control} value={source}
+    <Select<FlashTrainingSource> label={sourceText.label} inputClassName={control} value={effectiveSource}
       options={[
-        { value: 'original_audio', label: sourceText.original },
+        ...(originalSupported ? [{ value: 'original_audio' as const, label: sourceText.original }] : []),
         { value: 'generate_from_prompts', label: sourceText.generated },
       ]} onChange={value => {
         setSource(value);
@@ -173,6 +193,8 @@ export function FlashTraining({ dataset, state, busy, language, labels, card, co
       {invalidHoldout && <> · {holdoutHelp[language] ?? holdoutHelp.en}</>}
       {invalid && <> · {text[11]}: {invalid.title}</>}</p>
     <label className="flex items-center gap-2 text-sm"><input required type="checkbox" checked={confirmed} onChange={e => confirm(e.target.checked)} />{source === 'original_audio' ? sourceText.confirmOriginal : sourceText.confirmGenerated}</label>
+    {originalSupported && !originalReady && <button type="button" className={primary} disabled={busy || sending || !!downloading}
+      onClick={() => void perform(true)}>{sourceText.installOriginal}</button>}
     <button className={primary} disabled={!canTrain}>{labels.start}</button>
   </form>;
 }

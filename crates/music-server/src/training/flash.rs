@@ -726,14 +726,22 @@ impl Training {
         impl std::future::Future<Output = bool> + use<>,
     ) {
         let pack = super::selected_pack();
-        let runtime = flash_prepare_runtime_asset().unwrap_or(&FLASH_PREPARE_CUDA13);
-        self.downloader.queue_set_with_id(super::SCOPE.into(), vec![
-            &pack[0],
-            &FLASH_MERT,
-            &FLASH_TOKEN_HEAD,
-            &FLASH_LATENT_ENCODER,
-            runtime,
-        ])
+        let mut assets = vec![&pack[0]];
+        // Original-audio preparation currently ships Windows CUDA packages.
+        // Keep the existing synthetic Flash trainer installable elsewhere.
+        if let Ok(runtime) = flash_prepare_runtime_asset() {
+            assets.extend([&FLASH_MERT, &FLASH_TOKEN_HEAD, &FLASH_LATENT_ENCODER, runtime]);
+        }
+        self.downloader.queue_set_with_id(super::SCOPE.into(), assets)
+    }
+
+    pub(crate) fn flash_original_ready(&self) -> bool {
+        self.flash_prepare_models(false).is_ok()
+            && self.downloader.is_installed(&FLASH_LATENT_ENCODER)
+    }
+
+    pub(crate) fn original_audio_supported() -> bool {
+        flash_prepare_runtime_asset().is_ok()
     }
 
     fn flash_prepare_models(&self, dit: bool) -> Result<FlashPrepareModels> {
@@ -769,9 +777,6 @@ impl Training {
             identity.supports_native_bases() && corpus_program(&trainer).is_file(),
             "Install the HOT-Step training pack with Flash support."
         );
-        self.flash_prepare_models(false)?;
-        ensure!(self.downloader.is_installed(&FLASH_LATENT_ENCODER),
-            "Install the Flash Stereo Latent Encoder to complete the Flash training pack.");
         Ok((trainer, identity))
     }
 
@@ -873,7 +878,8 @@ impl Training {
                             "--models".into(), preparation.model_dir.as_os_str().to_owned(),
                         ]);
                     }
-                    args.extend(["--seed".into(), settings.seed.to_string().into()]);
+                    // flash-prepare has no --seed option. The selected seed
+                    // remains attached to the downstream LM/DiT training run.
                     TrainingStage { id: PREPARE, args }
                 } else {
                     TrainingStage {
