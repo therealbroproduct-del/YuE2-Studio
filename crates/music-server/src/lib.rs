@@ -5072,8 +5072,12 @@ async fn install_flash_original_training(State(state): State<AppState>) -> Resul
     if let Some(refusal) = trainer_card_refusal() {
         return Err(api_error(StatusCode::CONFLICT, refusal));
     }
-    ensure!(state.training.flash_original_supported(),
-        "Original-audio Flash preparation is not supported on this system.");
+    if !state.training.flash_original_supported() {
+        return Err(api_error(
+            StatusCode::CONFLICT,
+            "Original-audio Flash preparation is not supported on this system.".into(),
+        ));
+    }
     state.training.validate_pack_install().map_err(training_error)?;
     let (attempt, transfer) = state.training.queue_flash_original_tools().map_err(training_error)?;
     tokio::spawn(async move {
