@@ -24,27 +24,49 @@ melodies, genres or performances. Missing measurements are not zeroes.
 
 ## ACE Music V1 Flash
 
-This is not ACE-Step 1.5 or YuE2. The initial Flash choice is Serveurperso Q8_0. Leave low_vram on auto unless the user requests on or off. Here is a short example of a `song_create` request **after** discovery and installation:
+This is not ACE-Step 1.5 or YuE2. In this focused Studio, use the
+**HOT-Step ACE Music V1 Flash** route when you need generation with Flash LoRA
+support. Discover the current profile through `music_recipe_list`, then read it
+with `music_recipe_get`. The Flash Q8_0 profile ID is currently
+`hotstep-flash-q8_0`; use the ID returned by the live catalogue rather than
+assuming it never changes.
+
+After installation, a short `song_create` request uses the returned profile:
 
 ```json
 {
-  "music_source": {"kind":"native","engine":"acemusic-cpp","model":"acemusic-flash-q8_0"},
-  "style": "Night-drive synth-pop. A low, intimate male voice over pulsing bass. A glassy synth answers the verses and the chorus opens into close harmonies.",
-  "lyrics": "[Verse 1 - Quiet vocal, bass only]\nЗа стеклом мелькают фонари,\nГород засыпает до зари.\n\n[Chorus - Full drums, harmonies]\nНе глуши мотор, ещё один квартал,\nЯ тебе не всё ещё сказал.",
+  "music_source": {"kind":"native","engine":"hotstep","model":"hotstep-flash-q8_0"},
+  "style": "Dark melodic underground trap. Deep smoky male baritone, restrained raspy rap delivery, hypnotic piano loop, deep clean 808 bass and spacious drums.",
+  "lyrics": "[Verse 1]\nЗа стеклом мелькают фонари\nГород снова прячет до зари\n\n[Chorus]\nЯ ищу дорогу в темноте\nИ опять возвращаюсь к тебе",
   "duration_seconds": 30
 }
 ```
 
+The HOT-Step Flash route supports the model's native LM and DiT LoRA formats.
+Use only adapters reported by the selected Flash profile. Do not mix in YuE2,
+ACE-Step 1.5 or generic PEFT LoRAs. The Serveurperso `acemusic.cpp` route can
+generate ACE Music V1 Flash, but it does not support Flash LoRA; this Studio
+therefore selects the HOT-Step route.
+
+For training from original audio, use the desktop Flash Training screen. It
+prepares tokens from the complete source recordings (vocals and beat together)
+on supported Windows NVIDIA systems. Install the preparation assets only
+after explicit approval with `hotstep_flash_original_training_install`, then
+check `training_status.flash_original_supported` and
+`training_status.flash_original_ready`. The MCP Flash training start tool
+currently accepts synthetic training only; do not describe it as original-audio
+voice cloning.
+
 Follow the [model authors' prompting guide](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/main/docs/PROMPTING.md):
 
-- Describe audible details in one or two English sentences or a concise tag list: specific genre, vocal register and delivery, lead instruments, energy arc and production. Write the words in the requested singing language. Keep caption plus lyrics within 4,096 characters. Do not put the internal caption/lyric headers in the text.
-- Use one singable phrase per line, number verses, mark sections like `[Verse 1 - Piano only]`, `[Chorus - Stacked harmonies]`, `[Bridge]`. Write every returning chorus in full. Put backing vocals in parentheses. Match the amount of text to the requested duration. For instrumental music describe an instrumental and leave lyrics empty.
-- Keep the evaluated stage sampling defaults unless asked to experiment. Use `language` only where declared; set it to the language of the vocals, not the description. Set precise tempo, key or metre in fields where provided. Do not invent CFG, steps or YuE2-specific options. A seed is not a guarantee of identical music across runtimes.
-- Score composition and score **input** are different. Use the profile defaults to compose a new song. For a cover or an edited melody select a profile with `recipe.abc: true` (Serveurperso), supply the ABC in the top-level `abc` field, and describe the new arrangement. Do not send a WAV path as ABC. Never claim support for direct audio conditioning, retakes, training or LoRAs based on the family name alone.
-- On Serveurperso, omit `steps` when switching `sampler_mode` unless the user specified a step count. The catalogue's `default_when` selects 15 for AB3 and 16 for Euler. Leave `parameters.lm_seed` at -1 to follow the song seed; zero is a real independent seed. The `low_vram` switch controls server startup, not sampling.
-- Keep `plan`, ABC and `music_tokens` separate. A plan describes structure; ABC supplies notes. Music codes reuse a previous performance, so omit them when changing lyrics or melody. Never invent codes or reuse them across engines.
-- The same discovery procedure applies to later models. For classic profiles outside this list, keep using their engine-specific tools below.
+- Describe the audible result in one or two English sentences or a concise tag list: genre, vocal register and delivery, lead instruments, energy arc and production. Write lyrics in the requested singing language.
+- Use one singable phrase per line, number verses and mark sections such as `[Verse 1]`, `[Chorus]` and `[Bridge]`. Write every returning chorus in full. Match the amount of text to the requested duration; for an instrumental, leave lyrics empty.
+- Use the selected profile's declared settings. Do not invent CFG, steps or YuE2-specific options. A seed is not a guarantee of identical music across runtimes.
+- The HOT-Step Flash profiles do not accept ABC score input. Do not claim support for score composition, direct audio conditioning or retakes based only on the family name.
+- Keep LoRA type and target straight: LM and DiT are separate native Flash adapter formats. Use only a profile that declares the matching format and adapters.
 
+The same live-catalogue discovery procedure applies if profile IDs or runtime
+availability change.
 YuE2 Studio serves MCP at `http://127.0.0.1:8791/mcp` while it is open (Streamable HTTP,
 stateless JSON-RPC). Every tool runs the same code as a button of the studio, and the user
 sees what you do in the studio's window.
