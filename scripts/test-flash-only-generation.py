@@ -127,7 +127,12 @@ with tempfile.TemporaryDirectory(prefix="ace-flash-only-") as directory:
             "capabilities": {},
             "clientInfo": {"name": "flash-only-ci", "version": "1"},
         }, 1)
-        rpc(base, "notifications/initialized", {}, None)
+        notify_status, _, _ = http_request(
+            base + "/mcp",
+            {"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}},
+            headers={"Accept": "application/json, text/event-stream"},
+        )
+        assert notify_status == 202, notify_status
         listed = rpc(base, "tools/list", {}, 3)
         tools = {tool["name"]: tool for tool in listed["tools"]}
         assert "song_create" in tools
