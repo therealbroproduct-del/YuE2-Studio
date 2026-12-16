@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Language } from '../i18n/translations';
 import { useCatalogueRevision, useProfileCatalog } from '../services/nativeMusicProfiles';
-import { installFlashTraining, startFlashTraining, type Dataset, type TrainingState } from '../services/training';
+import { installFlashTraining, startFlashTraining, type Dataset, type FlashTrainingSource, type TrainingState } from '../services/training';
 import { sa3TrainingText } from './HotStepSa3Training';
 import { Select } from './kit/Select';
 
@@ -14,6 +14,34 @@ const copy: Record<string, string[]> = {
   zh: ['根据风格和歌词生成新歌用于训练，不使用原始音频。', '请在模型中安装 HOT-Step Flash 套件。', '高级', '验证歌曲数', '保存间隔', '预热', '令牌窗口', '块大小', '深度', '风格包含', '匹配歌曲', '检查风格、歌词和时长', '权重衰减'],
   ja: ['スタイルと歌詞から学習用の新曲を生成します。原曲の音声は使いません。', 'モデルで HOT-Step Flash セットをインストールしてください。', '詳細', '検証用の曲数', '保存間隔', 'ウォームアップ', 'トークン窓', 'ブロック', '深さ', 'スタイルに含む', '一致した曲', 'スタイル、歌詞、長さを確認', '重み減衰'],
   ko: ['스타일과 가사로 학습용 새 곡을 생성합니다. 원본 오디오는 쓰지 않습니다.', '모델에서 HOT-Step Flash 세트를 설치하세요.', '고급', '검증 곡 수', '저장 간격', '준비 단계', '토큰 창', '블록 크기', '깊이', '스타일 포함', '일치하는 곡', '스타일, 가사, 길이 확인', '가중치 감소'],
+};
+
+const sourceCopy: Record<string, { label: string; original: string; generated: string; confirmOriginal: string; confirmGenerated: string }> = {
+  en: {
+    label: 'Audio source',
+    original: 'Use original recordings from the dataset',
+    generated: 'Generate new songs from styles and lyrics',
+    confirmOriginal: 'I confirm training on the original audio recordings in this dataset.',
+    confirmGenerated: 'I confirm generating new songs from the dataset styles and lyrics.',
+  },
+  ru: {
+    label: 'Источник аудио',
+    original: 'Использовать исходные записи из датасета',
+    generated: 'Создавать новые песни по стилям и текстам',
+    confirmOriginal: 'Подтверждаю обучение на исходных аудиозаписях этого датасета.',
+    confirmGenerated: 'Подтверждаю генерацию новых песен по стилям и текстам датасета.',
+  },
+};
+
+const sourceHelp: Record<string, { original: string; generated: string }> = {
+  en: {
+    original: 'Flash will prepare tokens directly from each full recording, keeping its beat and vocals together.',
+    generated: 'The current synthetic workflow creates training songs from the captions and lyrics; dataset audio is not used.',
+  },
+  ru: {
+    original: 'Flash подготовит токены прямо из каждой полной записи. Бит и вокал останутся вместе, как в исходном файле.',
+    generated: 'Существующий режим создаёт новые обучающие песни по описаниям и текстам. Аудиофайлы датасета не используются.',
+  },
 };
 
 const targetLabels: Record<string, [string, string, string]> = {
@@ -49,6 +77,9 @@ export function FlashTraining({ dataset, state, busy, language, labels, card, co
   const catalog = useProfileCatalog('hotstep', `${revision}:${!!state.flash_trainer_ready}`);
   const profiles = catalog?.data?.profiles.filter(p => p.recipe?.trainer === 'flash-lm-train' && p.ready) ?? [];
   const [target, setTarget] = useState<'lm' | 'dit'>('lm');
+  const [source, setSource] = useState<FlashTrainingSource>('original_audio');
+  const sourceText = sourceCopy[language] ?? sourceCopy.en;
+  const sourceHint = (sourceHelp[language] ?? sourceHelp.en)[source === 'original_audio' ? 'original' : 'generated'];
   const dit = target === 'dit';
   const [targetLabel, accumLabel, windowLabel] = targetLabels[language] ?? targetLabels.en;
   const [choice, choose] = useState('');
@@ -81,7 +112,7 @@ export function FlashTraining({ dataset, state, busy, language, labels, card, co
       if (install) { await installFlashTraining(); onRefresh(); }
       else {
         const { accum, holdout, chunk, ...common } = settings;
-        await startFlashTraining(dataset, profile, { ...common, target, ...(dit ? { accum } : { holdout, chunk }) }, confirmed);
+        await startFlashTraining(dataset, profile, { ...common, target, ...(dit ? { accum } : { holdout, chunk }) }, source, confirmed);
         onStarted();
       }
     } catch (e) { onError(e instanceof Error ? e.message : String(e)); }
@@ -110,6 +141,15 @@ export function FlashTraining({ dataset, state, busy, language, labels, card, co
         }
         confirm(false);
       }} />
+    <Select<FlashTrainingSource> label={sourceText.label} inputClassName={control} value={source}
+      options={[
+        { value: 'original_audio', label: sourceText.original },
+        { value: 'generate_from_prompts', label: sourceText.generated },
+      ]} onChange={value => {
+        setSource(value);
+        confirm(false);
+      }} />
+    <p className="text-xs">{sourceHint}</p>
     {(supportsDit || dit) && <Select<'lm' | 'dit'> label={targetLabel} inputClassName={control} value={target}
       options={supportsDit ? [{ value: 'lm', label: 'LM' }, { value: 'dit', label: 'DiT' }] : [{ value: 'lm', label: 'LM' }]}
       onChange={value => {
@@ -132,7 +172,7 @@ export function FlashTraining({ dataset, state, busy, language, labels, card, co
     <p className="text-xs" role="status">{text[10]}: {matching.length}{!dit && <> · {text[3]}: {Number.isFinite(settings.holdout) ? settings.holdout : '—'}</>}
       {invalidHoldout && <> · {holdoutHelp[language] ?? holdoutHelp.en}</>}
       {invalid && <> · {text[11]}: {invalid.title}</>}</p>
-    <label className="flex items-center gap-2 text-sm"><input required type="checkbox" checked={confirmed} onChange={e => confirm(e.target.checked)} />{text[0]}</label>
+    <label className="flex items-center gap-2 text-sm"><input required type="checkbox" checked={confirmed} onChange={e => confirm(e.target.checked)} />{source === 'original_audio' ? sourceText.confirmOriginal : sourceText.confirmGenerated}</label>
     <button className={primary} disabled={!canTrain}>{labels.start}</button>
   </form>;
 }
