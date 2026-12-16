@@ -193,8 +193,8 @@ export function FlashTraining({ dataset, state, busy, language, labels, card, co
     <p className="text-xs" role="status">{text[10]}: {matching.length}{!dit && <> · {text[3]}: {Number.isFinite(settings.holdout) ? settings.holdout : '—'}</>}
       {invalidHoldout && <> · {holdoutHelp[language] ?? holdoutHelp.en}</>}
       {invalid && <> · {text[11]}: {invalid.title}</>}</p>
-    <label className="flex items-center gap-2 text-sm"><input required type="checkbox" checked={confirmed} onChange={e => confirm(e.target.checked)} />{source === 'original_audio' ? sourceText.confirmOriginal : sourceText.confirmGenerated}</label>
-    {originalSupported && !originalReady && <button type="button" className={primary} disabled={busy || sending || !!downloading}
+    <label className="flex items-center gap-2 text-sm"><input required type="checkbox" checked={confirmed} onChange={e => confirm(e.target.checked)} />{effectiveSource === 'original_audio' ? sourceText.confirmOriginal : sourceText.confirmGenerated}</label>
+    {effectiveSource === 'original_audio' && originalSupported && !originalReady && <button type="button" className={primary} disabled={busy || sending || !!downloading}
       onClick={() => void perform('original')}>{sourceText.installOriginal}</button>}
     <button className={primary} disabled={!canTrain}>{labels.start}</button>
   </form>;
