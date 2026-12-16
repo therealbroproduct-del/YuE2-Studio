@@ -38,9 +38,12 @@ def http_request(url, payload=None, method=None, headers=None):
 
 
 def rpc(base, method, params, request_id):
+    message = {"jsonrpc": "2.0", "method": method, "params": params}
+    if request_id is not None:
+        message["id"] = request_id
     status, raw, headers = http_request(
         base + "/mcp",
-        {"jsonrpc": "2.0", "id": request_id, "method": method, "params": params},
+        message,
         headers={"Accept": "application/json, text/event-stream"},
     )
     assert status == 200, (method, status, raw[:500])
@@ -124,7 +127,7 @@ with tempfile.TemporaryDirectory(prefix="ace-flash-only-") as directory:
             "capabilities": {},
             "clientInfo": {"name": "flash-only-ci", "version": "1"},
         }, 1)
-        rpc(base, "notifications/initialized", {}, 2)
+        rpc(base, "notifications/initialized", {}, None)
         listed = rpc(base, "tools/list", {}, 3)
         tools = {tool["name"]: tool for tool in listed["tools"]}
         assert "song_create" in tools
