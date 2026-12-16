@@ -7918,6 +7918,7 @@ async fn health(State(state): State<AppState>) -> Json<Value> {
     Json(serde_json::json!({
         "status": "ok",
         "runtime": "native",
+        "studio": "ace-flash-studio",
         "service_executable": executable,
         "engine_bundle_present": engine_available,
         "settings_error": state.settings_problem.as_deref(),
