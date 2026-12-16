@@ -1315,11 +1315,21 @@ export const TrainingPanel: React.FC<{ onSingWith?: (voiceId: string) => void; f
   // the service being away is its own message, gone as soon as it answers again
   const [offline, setOffline] = useState<string | null>(null);
   const refreshId = useRef(0);
+  const flashAdaptersStamp = useRef('');
   const refresh = useCallback(async () => {
     const id = ++refreshId.current;
     try {
       const next = await fetchTraining();
       if (id !== refreshId.current) return;
+      const completedFlashAdapters = next.runs
+        .filter(run => run.engine === 'hotstep' && run.status === 'done' && run.output_adapter)
+        .map(run => `${run.id}:${run.output_adapter}`)
+        .sort()
+        .join('|');
+      if (flashAdaptersStamp.current && completedFlashAdapters !== flashAdaptersStamp.current) {
+        window.dispatchEvent(new Event(MUSIC_CATALOGUE_CHANGED));
+      }
+      flashAdaptersStamp.current = completedFlashAdapters;
       setState(next);
       setOffline(null);
     } catch (problem) {
