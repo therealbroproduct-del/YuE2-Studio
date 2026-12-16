@@ -33,7 +33,7 @@ pub fn install(api: Router) {
 }
 
 /// The studio's name, as clients show it.
-pub(crate) const STUDIO: &str = "YuE2 Studio";
+pub(crate) const STUDIO: &str = "ACE Flash Studio";
 /// The skill an agent reads, served as a resource and a prompt.
 const SKILL: &str = concat!(
     include_str!("../../../docs/mcp-skill.md"),
@@ -1154,19 +1154,16 @@ fn hub_family_query(args: &Value) -> Result<String, String> {
 
 fn music_recipe_schema() -> Value {
     object(json!({
-        "engine": { "type": "string", "enum": ["hotstep", "audio.cpp", "acemusic-cpp", "recipe-v1"] },
-        "model": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,128}$" }
+        "engine": { "type": "string", "const": "hotstep" },
+        "model": { "type": "string", "const": crate::music_recipes::FLASH_PROFILE_ID }
     }), &["engine", "model"])
 }
 
 fn music_recipe_call(args: &Value, method: Method) -> Result<Call, String> {
     let engine = text(args, "engine")?;
     let model = text(args, "model")?;
-    if !matches!(engine.as_str(), "hotstep" | "audio.cpp" | "acemusic-cpp" | "recipe-v1")
-        || model.is_empty() || model.len() > 128
-        || !model.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
-    {
-        return Err("Choose engine and model from music_recipe_list.".into());
+    if engine != "hotstep" || model != crate::music_recipes::FLASH_PROFILE_ID {
+        return Err("ACE Flash Studio only supports hotstep-flash-bf16.".into());
     }
     if method == Method::GET {
         get(format!("/v1/music/recipes/{engine}/profiles/{model}"))
@@ -1211,104 +1208,49 @@ fn rvc_runtime_route(args: &Value) -> String {
     }
 }
 
-fn song_create_schema(mut properties: Value) -> Value {
-    properties["minimax"] = json!({
-        "type": "object", "additionalProperties": false,
-        "description": "Optional sampling controls for native MiniMax Music3.",
-        "properties": {
-            "lm_cfg": { "type": "number", "minimum": 0 },
-            "lm_top_k": { "type": "integer", "minimum": 1, "maximum": i32::MAX },
-            "dit_cfg": { "type": "number", "minimum": 0 },
-            "adapters": {"type": "array", "items": {"type": "object", "additionalProperties": false,
-                "required": ["name", "lm_scale", "dit_scale"], "properties": {
-                    "name": {"type": "string"}, "lm_scale": {"type": "number"}, "dit_scale": {"type": "number"}
-                }}}
-        }
-    });
-    properties["backing_song_id"] = json!({"type":"string","description":"Instrumental library song to use unchanged as the backing. Requires native YuE2, a matching Chord bed in abc, lyrics, and a ready vocal separator. Returns a mixed WAV."});
-    properties["openrouter"] = json!({
-        "type": "object", "additionalProperties": false,
-        "description": "Optional music settings advertised by the selected OpenRouter model. Omit fields to use provider defaults.",
-        "properties": {
-            "seed": { "type": "integer" },
-            "temperature": { "type": "number", "minimum": 0, "maximum": 2 },
-            "top_p": { "type": "number", "minimum": 0, "maximum": 1 },
-            "max_tokens": { "type": "integer", "minimum": 1, "maximum": u32::MAX }
-        }
-    });
-    for stage in ["abc_sampling", "semantic_sampling"] {
-        let names: Vec<_> = crate::sampling_choices()[stage].as_object().unwrap().keys().collect();
-        let knobs = properties[stage].take();
-        properties[stage] = json!({"oneOf": [knobs, {"type": "string", "enum": names}]});
-    }
-    properties["rvc_after"] = json!({
-        "type": "object",
-        "description": "After successful generation, save a separate RVC take with this voice and backend. Use rvc_quick_list for progress.",
-        "properties": {
-            "voice_id": { "type": "string", "description": "An installed RVC voice ID" },
-            "backend": { "type": "string", "enum": ["auto", "vocal-fast-rs", "vocal-fast-metal", "burn-cuda", "audio.cpp"] },
-            "semitone_shift": { "type": "integer", "minimum": -24, "maximum": 24, "description": "Pitch of the new voice, in semitones" },
-            "retrieval_blend": { "type": "number", "minimum": 0, "maximum": 1, "description": "Closeness to the original voice through its retrieval index; 0 for a voice without one" }
+fn song_create_schema() -> Value {
+    object(json!({
+        "music_source": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "kind": { "const": "native" },
+                "engine": { "const": "hotstep" },
+                "model": { "const": crate::music_recipes::FLASH_PROFILE_ID }
+            },
+            "required": ["kind", "engine", "model"]
         },
-        "required": ["voice_id"]
-    });
-    properties["heartmula"] = json!({"type":"object","description":"Native HeartMuLa sampling and codec settings.","properties":{"temperature":{"type":"number"},"top_k":{"type":"integer"},"codec_duration_sec":{"type":"number"},"codec_guidance_scale":{"type":"number"}}});
-    properties["hotstep_heartmula"] = json!({"type":"object","description":"HOT-Step HeartMuLa 3B backed by native HeartCodec.","properties":{"adapter":{"type":"string"},"adapter_scale":{"type":"number","minimum":0,"maximum":2}}});
-    properties["hotstep_sa3"] = json!({"type":"object","description":"HOT-Step Stable Audio 3 Medium. Use an instrumental description as style.","properties":{"sampler":{"enum":["pingpong","euler"]},"adapter":{"type":"string","description":"Installed adapter name from hotstep_cover_profiles."},"adapter_scale":{"type":"number","minimum":0,"maximum":2}}});
-    properties["stable_audio"] = json!({"type":"object","description":"Native Stable Audio 3 controls. Send the music prompt as style and leave lyrics empty.","properties":{"negative_prompt":{"type":"string"},"sampler_mode":{"enum":["pingpong","euler"]},"apg_scale":{"type":"number"},"duration_padding_sec":{"type":"number","minimum":0}}});
-    properties["midasheng"] = json!({"type":"object","description":"MiDashengLM-Gen scene and sound layers.","properties":{"caption":{"type":"string"},"music":{"type":"string"},"speech_text":{"type":"string"},"speech_style":{"type":"string"},"effects":{"type":"string"},"environment":{"type":"string"}}});
-    properties["parameters"] = json!({"type":"object","description":"For ACE Music V1 Flash and other catalogue models, use music_recipe_list then music_recipe_get. Only send active recipe fields with their declared types and ranges. For classic HOT-Step YuE2 with lyrics_guidance=true and no saved semantic tokens, optional cfg_lyrics (0–20) separates lyrics from style CFG."});
-    properties["magenta"] = json!({
-        "type": "object", "description": "Magenta RealTime 2 instrumental style reference from the library.",
-        "properties": { "reference_song_id": { "type": "string", "minLength": 1 } },
-        "additionalProperties": false
-    });
-    properties["vevo2"] = json!({"type":"object","description":"Vevo2 singing references from the song library.","properties":{"voice_song_id":{"type":"string"},"melody_song_id":{"type":"string"}},"required":["voice_song_id"]});
-    properties["soulx"] = json!({
-        "type": "object", "description": "SoulX-Singer singing synthesis (soulx_singer) or voice conversion (soulx_singer_svc).",
-        "properties": {
-            "reference_song_id": {"type": "string", "description": "Library recording of the target singing voice."},
-            "source_song_id": {"type": "string", "description": "Library recording of the source vocals for conversion."},
-            "reference_metadata": {"type": "string", "description": "For synthesis, the aligned metadata JSON text for the reference singing.", "maxLength": 262144},
-            "target_metadata": {"type": "string", "description": "For synthesis, the aligned metadata JSON text for the output singing.", "maxLength": 262144},
-            "control": {"enum": ["score", "melody"], "description": "Default score uses notes. Melody requires 50 Hz F0 contours."}
+        "style": { "type": "string", "description": "A concise English description of genre, vocals, instruments, mood and production." },
+        "lyrics": { "type": "string", "description": "Lyrics with section tags such as [Verse 1] and [Chorus]; empty for instrumental generation." },
+        "title": { "type": "string" },
+        "duration_seconds": { "type": "number", "minimum": 1 },
+        "seed": { "type": "integer" },
+        "lm_seed": { "type": "integer" },
+        "steps": { "type": "integer", "minimum": 1 },
+        "lm_batch_size": { "type": "integer", "minimum": 1 },
+        "synth_batch_size": { "type": "integer", "minimum": 1 },
+        "parameters": { "type": "object", "description": "Only send generation parameters declared by music_recipe_get for ACE Music V1 Flash · HOT-Step · BF16." },
+        "adapters": {
+            "type": "array",
+            "description": "Installed ACE Music V1 Flash LoRA adapters only.",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id"],
+                "properties": {
+                    "id": { "type": "string" },
+                    "scales": { "type": "object", "additionalProperties": { "type": "number" } }
+                }
+            }
         },
-        "required": ["reference_song_id"]
-    });
-    let mut schema = object(properties, &[]);
-    schema["anyOf"] = json!([
-        { "required": ["style"] },
-        {
-            "required": ["music_source", "soulx"],
-            "properties": { "music_source": { "required": ["kind", "model"], "properties": {
-                "kind": { "const": "audio_cpp" }, "model": { "enum": ["soulx_singer", "soulx_singer_svc"] }
-            } } }
-        },
-        {
-            "required": ["music_source", "midasheng"],
-            "properties": { "music_source": { "properties": {
-                "kind": { "const": "audio_cpp" }, "model": { "const": "midashenglm_gen" }
-            } } }
-        },
-        {
-            "required": ["music_source", "vevo2", "lyrics"],
-            "properties": { "music_source": { "properties": {
-                "kind": { "const": "audio_cpp" }, "model": { "const": "vevo2" }
-            } } }
-        }
-    ]);
-    schema["anyOf"].as_array_mut().expect("song_create anyOf").push(json!({
-        "required": ["music_source", "magenta"],
-        "properties": {
-            "music_source": { "properties": {
-                "kind": { "const": "audio_cpp" }, "model": { "const": "magenta_realtime_2" }
-            } },
-            "magenta": { "required": ["reference_song_id"] }
-        }
-    }));
-    schema
+        "output_format": { "type": "string", "enum": ["flac", "mp3", "wav32"] },
+        "mp3_bitrate": { "type": "integer", "enum": [128, 192, 256, 320] },
+        "fade_in": { "type": "number", "minimum": 0 },
+        "fade_out": { "type": "number", "minimum": 0 },
+        "playlist_id": { "type": "string" },
+        "cover_prompt": { "type": "string" }
+    }), &["music_source", "style"])
 }
-
 fn nothing() -> Value {
     json!({ "type": "object", "additionalProperties": false })
 }
@@ -1969,50 +1911,8 @@ fn tools() -> &'static [Tool] {
             // ---------------------------------------------------------------- songs
             Tool {
                 name: "song_create",
-                description: "Generate a song with YuE2, native ACE-Step or MiniMax, an installed audio.cpp music family, or an explicitly selected OpenRouter music model. YuE2 uses the ABC score. Native engines use their own profile and supported controls. style: one English sentence (language, genre, vocal, instruments, mood, production, 'N BPM'). lyrics: sections tagged [Verse 1], [Chorus], [Bridge]... one per line, blank line between sections; empty for an instrumental. abc: a score to sing (from score_compose or an edited one), else the model writes its own. cot: full (melody and chords), melody, or off. adapters: installed LoRA ids with strengths per slot (see lora_list). Returns a job; poll song_job_get until completed, the song then is in the library.",
-                schema: || song_create_schema(json!({
-                    "ace": { "type": "object", "description": "ACE-Step generation settings, including guidance_scale, think, source_song_id and reference_song_id." },
-                    "music_source": {
-                        "description": "Select local YuE2, a native profile, an audio.cpp model, an installed signed music adapter and its model, or an OpenRouter music model. OpenRouter submits a paid request to the selected model.",
-                        "oneOf": [
-                            { "type": "object", "properties": { "kind": { "const": "local" } }, "required": ["kind"] },
-                            { "type": "object", "properties": { "kind": { "const": "native" }, "engine": { "enum": ["acestep-cpp", "minimaxmusic-cpp"] }, "model": { "type": "string", "minLength": 1 } }, "required": ["kind", "engine", "model"] },
-                            { "type": "object", "properties": { "kind": { "const": "signed" }, "engine": { "type": "string", "minLength": 1 }, "model": { "type": "string", "minLength": 1 }, "generation": { "type": "string", "description": "Optional verified engine generation. Omit to use the active engine." }, "model_generation": { "type": "string", "description": "Optional verified model generation. Omit to use the active model." } }, "required": ["kind", "engine", "model"] },
-                            { "type": "object", "properties": { "kind": { "const": "audio_cpp" }, "model": { "type": "string", "minLength": 1 } }, "required": ["kind", "model"] },
-                            { "type": "object", "properties": { "kind": { "const": "openrouter" }, "model": { "type": "string", "minLength": 1 } }, "required": ["kind", "model"] }
-                        ]
-                    },
-                    "style": { "type": "string" },
-                    "lyrics": { "type": "string" },
-                    "title": { "type": "string" },
-                    "abc": { "type": "string" },
-                    "solver": { "type": "string", "enum": ["midpoint", "ab2"], "description": "acoustic ODE solver: midpoint is the reference; ab2 spends one network evaluation a step instead of two, about twice as fast at the same steps, and sounds the same" },
-                    "abc_continue": { "type": "boolean", "description": "abc is only the opening (a hummed or played seed, from score_transcribe or the MIDI editor): the model writes the rest of the song on from it in its key and meter, and the opening comes back as a hook" },
-                    "transpose": { "type": "integer", "minimum": -24, "maximum": 24, "description": "move a supplied abc score before singing; requires full or melody cot and no semantic_tokens" },
-                    "lyric_timing": { "type": "boolean", "description": "with a supplied abc score, each section's words wait until the score reaches it, so the voice keeps to the band; on unless false" },
-                    "vocals_only": { "type": "boolean", "description": "extract vocals after synthesis using the installed separator; output_format must be mp3 or wav32" },
-                    "fade_in": { "type": "number", "minimum": 0, "description": "seconds the studio fades the made song in over; 0 or absent leaves the start as sung" },
-                    "fade_out": { "type": "number", "minimum": 0, "description": "seconds the studio fades the made song out over at its end; 0 or absent leaves the end as sung" },
-                    "playlist_id": { "type": "string", "description": "a playlist (see playlist_list) the made songs are added to" },
-                    "cot": { "type": "string", "enum": ["full", "melody", "off"] },
-                    "duration_seconds": { "type": "number", "description": "In seconds. For local YuE2, this caps generation. For MiDashengLM-Gen, it sets the budget and the model can finish earlier. Omit it to use the checkpoint budget." },
-                    "seed": { "type": "integer" },
-                    "lm_seed": { "type": "integer" },
-                    "steps": { "type": "integer" },
-                    "cfg_scale": { "type": "number" },
-                    "companion_scale": { "type": "number", "minimum": 0, "maximum": 1, "description": "strength of the realaudio decoder adapter under the song; left out, 0 (the YuE2 checkpoint alone, as audio.cpp and ComfyUI render it), or 1 under a LoRA trained in the studio" },
-                    "lm_batch_size": { "type": "integer", "description": "compositions written from the request (1 by default)" },
-                    "synth_batch_size": { "type": "integer", "description": "performances rendered of each composition (1 by default)" },
-                    "semantic_tokens": { "type": "string", "description": "audio codes of a song already sung (library_song_get audio_codes): renders that take again" },
-                    "harmony": { "type": "object", "description": "chord variety and section order of the score the model plans (also after an abc opening with abc_continue; ignored with a whole abc score): strength 0-64 lowers chords heard among the recent changes (about 6-10 breaks a looping progression), identity root (C, Cmaj7, C/E one chord) or spelling, window 1-512 recent changes, hold_limit 0-64 symbols one root holds for free, outside_bonus 0-20 favours roots outside the key (root identity) while fewer than outside_limit 0-1 of the changes are outside, section_strength 0-64 keeps a section from opening like the one before, section_open 1-16 chords compared, follow_lyrics true holds the plan to the lyrics' sections in order", "properties": { "identity": { "type": "string", "enum": ["root", "spelling"] }, "strength": { "type": "number" }, "window": { "type": "integer" }, "hold_limit": { "type": "integer" }, "outside_bonus": { "type": "number" }, "outside_limit": { "type": "number" }, "section_strength": { "type": "number" }, "section_open": { "type": "integer" }, "follow_lyrics": { "type": "boolean" } } },
-                    "abc_sampling": { "type": "object", "description": "temperature, top_p, top_k, repetition_penalty, penalty_window, min_tokens, max_tokens", "properties": { "temperature": { "type": "number" }, "top_p": { "type": "number" }, "top_k": { "type": "integer" }, "repetition_penalty": { "type": "number" }, "penalty_window": { "type": "integer" }, "min_tokens": { "type": "integer" }, "max_tokens": { "type": "integer" } } },
-                    "semantic_sampling": { "type": "object", "description": "temperature, top_p, top_k, repetition_penalty, penalty_window, min_tokens, max_tokens", "properties": { "temperature": { "type": "number" }, "top_p": { "type": "number" }, "top_k": { "type": "integer" }, "repetition_penalty": { "type": "number" }, "penalty_window": { "type": "integer" }, "min_tokens": { "type": "integer" }, "max_tokens": { "type": "integer" } } },
-                    "mp3_bitrate": { "type": "integer" },
-                    "output_format": { "type": "string", "enum": ["flac", "mp3", "wav32"], "description": "how the song is kept: lossless FLAC, 32-bit WAV, or MP3 at mp3_bitrate" },
-                    "cover_prompt": { "type": "string", "description": "what the cover should show; it is drawn only when an image model is set up (settings_get, covers), else the song has no cover" },
-                    "cover_of": { "type": "string", "description": "Library original song ID. Required by MuLaCover, which reads the song audio directly. For YuE2 covers, pass the source of the ABC melody." },
-                    "adapters": { "type": "array", "items": { "type": "object", "properties": { "id": { "type": "string" }, "scales": { "type": "object", "description": "slot -> strength, e.g. {\"ar\": 1, \"nar\": 1}; left out, the LoRA's own strengths, else 1 on each slot it touches" } }, "required": ["id"] } }
-                })),
+                description: "Generate only with ACE Music V1 Flash · HOT-Step · BF16. Pass its exact music_source from music_recipe_get, a concise style description, optional lyrics and Flash LoRA adapters. Returns a job; use song_job_get until completed.",
+                schema: song_create_schema,
                 call: |args| post("/v1/music/jobs".into(), args.clone()),
             },
             Tool {
@@ -2726,20 +2626,20 @@ fn tools() -> &'static [Tool] {
             },
             Tool {
                 name: "music_recipe_list",
-                description: "List catalogue music profiles including ACE Music V1 Flash. Returns current engine, model, music_source, variant, family default and installation state.",
+                description: "List the single supported ACE Music V1 Flash · HOT-Step · BF16 generation profile and its installation state.",
                 schema: nothing,
                 call: |_| get("/v1/music/recipes".into()),
             },
             Tool {
                 name: "music_recipe_profiles",
-                description: "List full profiles, presets and the current installation state for one catalogue engine.",
-                schema: || object(json!({"engine":music_recipe_schema()["properties"]["engine"]}), &["engine"]),
+                description: "List the ACE Music V1 Flash · HOT-Step · BF16 profile and its installation state.",
+                schema: || object(json!({"engine":{"type":"string","const":"hotstep"}}), &["engine"]),
                 call: |args| {
                     let engine = text(args, "engine")?;
-                    if !matches!(engine.as_str(), "hotstep" | "audio.cpp" | "acemusic-cpp" | "recipe-v1") {
-                        return Err("Choose an engine from music_recipe_list.".into());
+                    if engine != "hotstep" {
+                        return Err("ACE Flash Studio only supports HOT-Step.".into());
                     }
-                    get(format!("/v1/music/recipes/{engine}/profiles"))
+                    get("/v1/music/recipes/hotstep/profiles".into())
                 },
             },
             Tool {
