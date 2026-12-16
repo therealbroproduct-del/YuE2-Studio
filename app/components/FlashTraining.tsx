@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Language } from '../i18n/translations';
 import { MUSIC_CATALOGUE_CHANGED, useCatalogueRevision, useProfileCatalog } from '../services/nativeMusicProfiles';
+import { FLASH_PROFILE_LABEL, isFlashProfile } from '../services/flashModel';
 import { installFlashOriginalTraining, installFlashTraining, startFlashTraining, type Dataset, type FlashTrainingSource, type TrainingState } from '../services/training';
 import { sa3TrainingText } from './HotStepSa3Training';
 import { Select } from './kit/Select';
@@ -81,7 +82,7 @@ export function FlashTraining({ dataset, state, busy, language, labels, card, co
   const shared = sa3TrainingText[language] ?? sa3TrainingText.en;
   const revision = useCatalogueRevision();
   const catalog = useProfileCatalog('hotstep', `${revision}:${!!state.flash_trainer_ready}`);
-  const profiles = catalog?.data?.profiles.filter(p => p.recipe?.trainer === 'flash-lm-train' && p.ready) ?? [];
+  const profiles = catalog?.data?.profiles.filter(p => isFlashProfile(p) && p.recipe?.trainer === 'flash-lm-train' && p.ready) ?? [];
   const [target, setTarget] = useState<'lm' | 'dit'>('lm');
   const [source, setSource] = useState<FlashTrainingSource>('original_audio');
   const sourceText = sourceCopy[language] ?? sourceCopy.en;
@@ -95,12 +96,11 @@ export function FlashTraining({ dataset, state, busy, language, labels, card, co
       : (sourceHelp[language] ?? sourceHelp.en)[effectiveSource === 'original_audio' ? 'original' : 'generated'];
   const dit = target === 'dit';
   const [targetLabel, accumLabel, windowLabel] = targetLabels[language] ?? targetLabels.en;
-  const [choice, choose] = useState('');
-  const [confirmedAt, setConfirmedAt] = useState<number | null>(null);
+    const [confirmedAt, setConfirmedAt] = useState<number | null>(null);
   const confirmed = confirmedAt === revision;
   const confirm = (accepted: boolean) => setConfirmedAt(accepted ? revision : null);
   const [sending, setSending] = useState(false);
-  const selected = profiles.find(p => p.id === choice) ?? profiles.find(p => p.recipe?.default_for_family) ?? profiles[0];
+  const selected = profiles[0];
   const profile = selected?.id;
   const supportsDit = selected?.recipe?.dit_adapter_format === 'flash-dit-lora-v1';
   const [settings, set] = useState({ steps: 2000, rank: 16, alpha: 16, lr: 0.0001, seed: 1, holdout: 3,
@@ -154,15 +154,9 @@ export function FlashTraining({ dataset, state, busy, language, labels, card, co
   const canTrain = confirmed && (effectiveSource !== 'original_audio' || originalReady)
     && (!dit || supportsDit) && !busy && !sending && !invalid && !invalidHoldout && profiles.some(p => p.id === profile);
   return <form className={card + ' space-y-3'} onSubmit={e => { e.preventDefault(); if (canTrain) void perform(false); }}>
-    <Select<string> label="ACE Music V1 Flash · HOT-Step" inputClassName={control} value={profile}
-      options={profiles.map(p => ({ value: p.id, label: p.label }))} onChange={id => {
-        choose(id);
-        if (dit && profiles.find(p => p.id === id)?.recipe?.dit_adapter_format !== 'flash-dit-lora-v1') {
-          setTarget('lm');
-          set({ ...settings, window: 512 });
-        }
-        confirm(false);
-      }} />
+    <div className="rounded-lg border border-zinc-200 px-3 py-2 text-sm font-semibold dark:border-white/10">
+      {FLASH_PROFILE_LABEL}
+    </div>
     <Select<FlashTrainingSource> label={sourceText.label} inputClassName={control} value={effectiveSource}
       options={[
         ...(originalSupported ? [{ value: 'original_audio' as FlashTrainingSource, label: sourceText.original }] : []),
