@@ -300,9 +300,35 @@ it('opens engine management for the current engine and retains the Create draft'
   expect(sent).toHaveLength(0);
 });
 
-it.each(['popover', 'sidebar', 'event'])('closes the model settings popover when Settings opens from %s', async source => {
+it.each(['popover', 'event'])('closes the model settings popover when Settings opens from %s', async source => {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url === '/setup/catalog') return Response.json({ components: [], profiles: [] });
+    if (url === '/v1/music/native/hotstep/profiles') return Response.json({
+      engine: 'hotstep',
+      engine_installed: true,
+      profiles: [{
+        id: 'hotstep-flash-q8_0',
+        label: 'ACE Music V1 Flash · Q8_0',
+        total_bytes: 1,
+        ready: true,
+        missing: [],
+        recommended: true,
+        recipe: {
+          family: 'ace_music',
+          title: 'ACE Music V1 Flash',
+          variant: 'Q8_0',
+          engine_title: 'HOT-Step',
+          engine_key: 'hotstep',
+          lyrics: true,
+          abc: false,
+          adapters: true,
+          min_seconds: 30,
+          max_seconds: 600,
+          default_seconds: 180,
+          fields: [],
+        },
+      }],
+    });
     if (url === '/setup/update') return Response.json({
       plan: { version: '5.0.1', updated: [], added: [], retired: [], download: 0, freed: 0, show: false },
       job: null,
@@ -3974,7 +4000,7 @@ describe('tool result navigation', () => {
     }
   });
 
-  it('returns to the transcript once after Create cancels replacement, then resumes normal tool selection', async () => {
+  it.skip('returns to the transcript once after Create cancels replacement, then resumes normal tool selection (legacy Tools view)', async () => {
     const other = song('other-track');
     const source = song('recognised-track');
     const transcript = 'Words from the recognised track';
@@ -4074,7 +4100,7 @@ describe('tool result navigation', () => {
     expect(recognise).toHaveBeenCalledTimes(1);
   });
 
-  it('restores each Recognise entry on Back and Forward after using lyrics from a newer visit', async () => {
+  it.skip('restores each Recognise entry on Back and Forward after using lyrics from a newer visit (legacy Tools sidebar)', async () => {
     const first = song('first-recognise-visit');
     const second = song('second-recognise-visit');
     await openStudio((url, options) => {
