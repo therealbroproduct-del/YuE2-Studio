@@ -35,15 +35,7 @@ pub fn install(api: Router) {
 /// The studio's name, as clients show it.
 pub(crate) const STUDIO: &str = "ACE Flash Studio";
 /// The skill an agent reads, served as a resource and a prompt.
-const SKILL: &str = concat!(
-    include_str!("../../../docs/mcp-skill.md"),
-    "\n## Check a score before Create\n\n",
-    "- `score_check` takes `abc` and says whether YuE2 will refuse it and whether the problem can be fixed.\n",
-    "- `score_fix` takes the same `abc` and the problem's `code` when it is fixable, and returns corrected ABC without changing the create form.\n",
-    "\n## The score card of the create form\n\n",
-    "- `score_open_abc` puts an ABC score into the form; `score_compose_another` adds `count` variants beside it; `score_undo` brings the replaced score back; `score_composition_release` lets go of a song's kept composition so the score can change.\n",
-    "- `create_form_get` shows the state under `score`: `can_undo`, `composition_kept`, `busy`, `variants`.\n",
-);
+const SKILL: &str = include_str!("../../../docs/mcp-skill.md");
 const SKILL_URI: &str = "studio://skill";
 const GUIDE_URI: &str = "studio://guide/";
 /// Answers longer than this are cut: a library of hundreds of songs is more
@@ -1220,12 +1212,13 @@ fn song_create_schema() -> Value {
             "required": ["kind", "engine", "model"]
         },
         "style": { "type": "string", "description": "A concise English description of genre, vocals, instruments, mood and production." },
-        "lyrics": { "type": "string", "description": "Lyrics with section tags such as [Verse 1] and [Chorus]; empty for instrumental generation." },
+        "lyrics": { "type": "string", "description": "Lyrics with section tags such as [Verse 1] and [Chorus]." },
+        "instrumental_only": { "type": "boolean", "description": "Set true to generate an instrumental without a lead vocal." },
         "title": { "type": "string" },
-        "duration_seconds": { "type": "number", "minimum": 1 },
-        "seed": { "type": "integer" },
-        "lm_seed": { "type": "integer" },
-        "steps": { "type": "integer", "minimum": 1 },
+        "duration_seconds": { "type": "number", "minimum": 1, "maximum": 600 },
+        "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "lm_seed": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "steps": { "type": "integer", "minimum": 1, "maximum": 100 },
         "lm_batch_size": { "type": "integer", "minimum": 1 },
         "synth_batch_size": { "type": "integer", "minimum": 1 },
         "parameters": { "type": "object", "description": "Only send generation parameters declared by music_recipe_get for ACE Music V1 Flash · HOT-Step · BF16." },
