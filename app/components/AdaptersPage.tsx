@@ -485,10 +485,10 @@ const HubResults: React.FC<HubProps & { family: HubFamily }> = ({ family, curren
   );
 };
 
-export function AdaptersPage(): React.ReactElement {
+export function AdaptersPage({ flashOnly = false }: { flashOnly?: boolean } = {}): React.ReactElement {
   const { t, tt, language } = useStrings();
   const [state, setState] = useState<AdapterState | null>(null);
-  const [tab, setTab] = useState<Tab>('installed');
+  const [tab, setTab] = useState<Tab>(flashOnly ? 'training' : 'installed');
   const [error, setError] = useState<Failure | null>(null);
   const [importName, setImportName] = useState('');
   const [importing, setImporting] = useState(false);
@@ -544,9 +544,9 @@ export function AdaptersPage(): React.ReactElement {
   useEffect(() => {
     if (state && !opened.current) {
       opened.current = true;
-      if (state.installed.length === 0) setTab('catalog');
+      if (!flashOnly && state.installed.length === 0) setTab('catalog');
     }
-  }, [state]);
+  }, [state, flashOnly]);
 
   const importFolder = async () => {
     setImporting(true);
@@ -647,17 +647,22 @@ export function AdaptersPage(): React.ReactElement {
     }
   };
 
+  const visibleTabs: Tab[] = flashOnly ? ['training', 'hub'] : ['installed', 'catalog', 'hub', 'training'];
+  const flashHubFamilies = { 'ace-music-v1-flash': 'ACE Music V1 Flash' };
+
   return (
     <div className="flex-1 overflow-y-auto bg-white px-5 py-6 dark:bg-suno md:px-8">
       <div className="mx-auto max-w-4xl space-y-6">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-pink-500">{t('adaptersEyebrow')}</p>
-          <h1 className="mt-1 text-2xl font-bold text-zinc-950 dark:text-white">{t('adaptersHeading')}</h1>
-          <p className="mt-2 max-w-3xl text-sm text-zinc-600 dark:text-zinc-400">{t('adaptersIntro')}</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-pink-500">{flashOnly ? 'ACE MUSIC V1' : t('adaptersEyebrow')}</p>
+          <h1 className="mt-1 text-2xl font-bold text-zinc-950 dark:text-white">{flashOnly ? (language === 'ru' ? 'Flash LoRA' : 'Flash LoRAs') : t('adaptersHeading')}</h1>
+          <p className="mt-2 max-w-3xl text-sm text-zinc-600 dark:text-zinc-400">{flashOnly
+            ? (language === 'ru' ? 'Обучайте LoRA на собственных песнях или находите совместимые адаптеры для ACE Music V1 Flash.' : 'Train LoRAs on your own songs or find adapters compatible with ACE Music V1 Flash.')
+            : t('adaptersIntro')}</p>
         </div>
 
         <div role="tablist" className="flex rounded-lg bg-zinc-100 p-1 dark:bg-white/5">
-          {(['installed', 'catalog', 'hub', 'training'] as Tab[]).map(value => (
+          {visibleTabs.map(value => (
             <button
               key={value}
               type="button"
@@ -802,9 +807,12 @@ export function AdaptersPage(): React.ReactElement {
           </>
         )}
 
-        {tab === 'training' && <TrainingPanel />}
+        {tab === 'training' && <TrainingPanel flashOnly={flashOnly} />}
 
-        {tab === 'hub' && <HubPanel families={state?.hub_families} sequence={state?.catalogue_sequence} current={current} downloading={downloading} onStarted={() => void refresh()} />}
+        {tab === 'hub' && <HubPanel families={flashOnly ? flashHubFamilies : state?.hub_families} sequence={state?.catalogue_sequence} current={current} downloading={downloading} onStarted={() => {
+          void refresh();
+          window.dispatchEvent(new Event(MUSIC_CATALOGUE_CHANGED));
+        }} />}
 
         {error && <FailureNote failure={error} onClose={() => setError(null)} />}
       </div>
