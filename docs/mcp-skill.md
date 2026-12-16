@@ -26,16 +26,16 @@ melodies, genres or performances. Missing measurements are not zeroes.
 
 This is not ACE-Step 1.5 or YuE2. In this focused Studio, use the
 **HOT-Step ACE Music V1 Flash** route when you need generation with Flash LoRA
-support. Discover the current profile through `music_recipe_list`, then read it
-with `music_recipe_get`. The Flash Q8_0 profile ID is currently
-`hotstep-flash-q8_0`; use the ID returned by the live catalogue rather than
-assuming it never changes.
+support. This focused build exposes one generation profile:
+`hotstep-flash-bf16` (ACE Music V1 Flash · HOT-Step · BF16). Do not select
+Q4, Q8, ACE-Step, YuE2 or another engine in this build. Read the selected
+profile with `music_recipe_get` before using its capabilities and settings.
 
-After installation, a short `song_create` request uses the returned profile:
+After installation, a short `song_create` request uses the BF16 profile:
 
 ```json
 {
-  "music_source": {"kind":"native","engine":"hotstep","model":"hotstep-flash-q8_0"},
+  "music_source": {"kind":"native","engine":"hotstep","model":"hotstep-flash-bf16"},
   "style": "Dark melodic underground trap. Deep smoky male baritone, restrained raspy rap delivery, hypnotic piano loop, deep clean 808 bass and spacious drums.",
   "lyrics": "[Verse 1]\nЗа стеклом мелькают фонари\nГород снова прячет до зари\n\n[Chorus]\nЯ ищу дорогу в темноте\nИ опять возвращаюсь к тебе",
   "duration_seconds": 30
