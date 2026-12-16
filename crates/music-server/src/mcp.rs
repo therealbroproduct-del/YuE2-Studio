@@ -5028,6 +5028,8 @@ mod tests {
             "vst_scan",
             "openrouter_catalog_refresh",
             "components_refresh",
+            // installs Flash's optional original-audio preparation assets; no user content changes
+            "hotstep_flash_original_training_install",
             "assistant_start",
             "assistant_stop",
             "diagnostics_report",
