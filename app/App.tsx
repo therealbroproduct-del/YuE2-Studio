@@ -459,16 +459,12 @@ function AppContent() {
   const leftPanel = useResizablePanel('create', 420, Math.min(320, createMax), createMax, 'left', t('createMusic'), CREATE_MAX_SHARE);
   const rightPanel = useResizablePanel('details', 400, 320, 1200, 'right', t('songDetails'));
   const [nativeSetupReady, setNativeSetupReady] = useState(false);
-  const [musicEngine, setMusicEngine] = useState<MusicEngine>(() => {
-    try {
-      const engine = localStorage.getItem('studio.musicEngine');
-      return isMusicEngine(engine) ? engine : 'local';
-    } catch { return 'local'; }
-  });
+  const [musicEngine, setMusicEngine] = useState<MusicEngine>('acemusic-cpp');
   const [pairBadge, setPairBadge] = useState<import('./services/musicPair').PairBadge>();
-  const [enteredOtherEditor, setEnteredOtherEditor] = useState(musicEngine !== 'local');
-  const chooseMusicEngine = (engine: MusicEngine) => {
-    if (engine !== 'local') setEnteredOtherEditor(true);
+  const [enteredOtherEditor, setEnteredOtherEditor] = useState(true);
+  const chooseMusicEngine = (_engine: MusicEngine) => {
+    const engine: MusicEngine = 'acemusic-cpp';
+    setEnteredOtherEditor(true);
     setMusicEngine(engine);
     try { localStorage.setItem('studio.musicEngine', engine); } catch { /* Keep the session choice. */ }
   };
@@ -2065,7 +2061,7 @@ function AppContent() {
           onGenerateEffect={generations.generate} generationBusy={generations.queueBusy} />;
 
       case 'adapters':
-        return <AdaptersPage />;
+        return <AdaptersPage flashOnly />;
 
       case 'voices':
         return <VoicesPage key={rvcSongId ?? ''} initialSongId={rvcSongId ?? undefined} onSaved={libraryChanged} onDisplayedJobChange={setDisplayedRvcJobId}
@@ -2216,6 +2212,7 @@ function AppContent() {
               <CreatePanel
                 musicEngine={musicEngine}
                 onMusicEngineChange={chooseMusicEngine}
+                flashOnly
                 onPairBadge={setPairBadge}
                 onOpenEngines={(engine) => {
                   setSettingsSection('engines:' + engine);
@@ -2405,19 +2402,8 @@ function AppContent() {
           onToggleTheme={toggleTheme}
           user={user}
           onOpenSettings={() => setShowSettingsModal(true)}
-          onOpenEngines={() => {
-            setSettingsSection('engines');
-            setShowSettingsModal(true);
-            if (isMobile) setShowLeftSidebar(false);
-          }}
-          onOpenUpdates={() => {
-            setUpdateShown(true);
-            if (isMobile) setShowLeftSidebar(false);
-          }}
           isOpen={showLeftSidebar}
           onToggle={() => setShowLeftSidebar(!showLeftSidebar)}
-          journalOpen={journalOpen}
-          onToggleJournal={() => setJournalOpen(open => !open)}
         />
 
         {updateShown && (
