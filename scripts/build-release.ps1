@@ -10,12 +10,12 @@ $desktopRoot = Join-Path $repoRoot 'desktop'
 $tauriRoot = Join-Path $desktopRoot 'src-tauri'
 $templatePath = Join-Path $tauriRoot 'tauri.release.conf.template.json'
 $releaseConfigPath = Join-Path $tauriRoot 'tauri.release.conf.json'
-$releaseDir = Join-Path $repoRoot "release\$Version"
 $vstResourceRoot = Join-Path $tauriRoot 'resources\vst-host'
 
 $config = Get-Content -Raw (Join-Path $tauriRoot 'tauri.conf.json') | ConvertFrom-Json
 if (-not $Version) { $Version = $config.version }
 elseif ($Version -ne $config.version) { throw "tauri.conf.json says $($config.version), not $Version." }
+$releaseDir = Join-Path $repoRoot "release\$Version"
 
 $keyFile = Join-Path $env:USERPROFILE '.tauri\ace-flash-studio.key'
 $whereTheKeyIs = @'
