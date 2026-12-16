@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Language } from '../i18n/translations';
-import { useCatalogueRevision, useProfileCatalog } from '../services/nativeMusicProfiles';
+import { MUSIC_CATALOGUE_CHANGED, useCatalogueRevision, useProfileCatalog } from '../services/nativeMusicProfiles';
 import { installFlashOriginalTraining, installFlashTraining, startFlashTraining, type Dataset, type FlashTrainingSource, type TrainingState } from '../services/training';
 import { sa3TrainingText } from './HotStepSa3Training';
 import { Select } from './kit/Select';
@@ -133,6 +133,7 @@ export function FlashTraining({ dataset, state, busy, language, labels, card, co
       else {
         const { accum, holdout, chunk, ...common } = settings;
         await startFlashTraining(dataset, profile, { ...common, target, ...(dit ? { accum } : { holdout, chunk }) }, effectiveSource, confirmed);
+        window.dispatchEvent(new Event(MUSIC_CATALOGUE_CHANGED));
         onStarted();
       }
     } catch (e) { onError(e instanceof Error ? e.message : String(e)); }
