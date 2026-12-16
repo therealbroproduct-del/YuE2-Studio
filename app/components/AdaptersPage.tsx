@@ -6,7 +6,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, CheckSquare, ChevronDown, Download, ExternalLink, FileUp, FolderOpen, Heart, Layers, Loader2, Pencil, Search, Square, Trash2, X } from 'lucide-react';
 import { useI18n } from '../context/I18nContext';
 import { poll } from '../services/poll';
-import { MUSIC_CATALOGUE_CHANGED } from '../services/nativeMusicProfiles';
+import { MUSIC_CATALOGUE_CHANGED, useCatalogueRevision, useProfileCatalog } from '../services/nativeMusicProfiles';
 import { openExternal } from '../services/externalLinks';
 import { ConfirmDialog } from './ConfirmDialog';
 import { TrainingPanel } from './TrainingPanel';
@@ -485,6 +485,49 @@ const HubResults: React.FC<HubProps & { family: HubFamily }> = ({ family, curren
   );
 };
 
+function FlashAdapterInventory() {
+  const { language } = useI18n();
+  const revision = useCatalogueRevision();
+  const catalog = useProfileCatalog('hotstep', revision);
+  const flashProfiles = catalog?.data?.profiles.filter(profile => profile.recipe?.trainer === 'flash-lm-train') ?? [];
+  const adapters = new Map<string, string>();
+  for (const profile of flashProfiles) {
+    for (const [name, slot] of Object.entries(profile.adapter_slots ?? {})) {
+      adapters.set(name, slot);
+    }
+  }
+  const entries = [...adapters].sort(([a], [b]) => a.localeCompare(b));
+  const title = language === 'ru' ? 'Мои Flash LoRA' : 'My Flash LoRAs';
+  const empty = language === 'ru'
+    ? 'Пока нет установленных Flash LoRA. Обучите свою или найдите совместимую во вкладке Hugging Face.'
+    : 'No Flash LoRAs installed yet. Train one or find a compatible adapter in the Hugging Face tab.';
+  const loading = language === 'ru' ? 'Загружаю список Flash LoRA…' : 'Loading Flash LoRAs…';
+  const failed = language === 'ru' ? 'Не удалось прочитать список Flash LoRA.' : 'Could not load the Flash LoRA list.';
+  const lm = language === 'ru' ? 'Языковая модель' : 'Language model';
+  const dit = language === 'ru' ? 'Звуковая модель' : 'Diffusion model';
+  return (
+    <section className={CARD}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-sm font-semibold text-zinc-900 dark:text-white">{title}</h2>
+        <span className="text-xs tabular-nums text-zinc-500">{entries.length}</span>
+      </div>
+      {!catalog && <p className="mt-2 text-xs text-zinc-500" role="status">{loading}</p>}
+      {catalog?.error && <p className="mt-2 text-xs text-rose-600" role="alert">{failed}</p>}
+      {catalog?.data && entries.length === 0 && <p className="mt-2 text-xs text-zinc-500">{empty}</p>}
+      {entries.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {entries.map(([name, slot]) => (
+            <span key={name} className="inline-flex items-center gap-2 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs dark:border-white/10">
+              <code className="break-all">{name}</code>
+              <span className="shrink-0 text-[10px] text-zinc-500">{slot === 'dit' ? dit : lm}</span>
+            </span>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function AdaptersPage({ flashOnly = false }: { flashOnly?: boolean } = {}): React.ReactElement {
   const { t, tt, language } = useStrings();
   const [state, setState] = useState<AdapterState | null>(null);
@@ -675,6 +718,8 @@ export function AdaptersPage({ flashOnly = false }: { flashOnly?: boolean } = {}
             </button>
           ))}
         </div>
+
+        {flashOnly && <FlashAdapterInventory />}
 
         {download && !download.done && (
           <div className={CARD}>
