@@ -4809,7 +4809,7 @@ async fn read_training(State(state): State<AppState>) -> Json<Value> {
         "pack": pack,
         "pack_ready": training.pack_ready() && !trainer_runtime_missing(&state),
         "flash_trainer_ready": !trainer_runtime_missing(&state) && training.flash_trainer().is_ok(),
-        "flash_original_supported": training::flash::original_audio_supported(),
+        "flash_original_supported": training.flash_original_supported(),
         "flash_original_ready": training.flash_original_ready(),
         "flash_limits": training::flash::limits(),
         "trainer_weights_ready": training.weights_ready() && !trainer_cublas_missing(&state),

@@ -740,7 +740,7 @@ impl Training {
             && self.downloader.is_installed(&FLASH_LATENT_ENCODER)
     }
 
-    pub(crate) fn original_audio_supported() -> bool {
+    pub(crate) fn flash_original_supported(&self) -> bool {
         flash_prepare_runtime_asset().is_ok()
     }
 

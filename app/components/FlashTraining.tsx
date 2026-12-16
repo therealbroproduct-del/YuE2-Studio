@@ -163,8 +163,8 @@ export function FlashTraining({ dataset, state, busy, language, labels, card, co
       }} />
     <Select<FlashTrainingSource> label={sourceText.label} inputClassName={control} value={effectiveSource}
       options={[
-        ...(originalSupported ? [{ value: 'original_audio' as const, label: sourceText.original }] : []),
-        { value: 'generate_from_prompts', label: sourceText.generated },
+        ...(originalSupported ? [{ value: 'original_audio' as FlashTrainingSource, label: sourceText.original }] : []),
+        { value: 'generate_from_prompts' as FlashTrainingSource, label: sourceText.generated },
       ]} onChange={value => {
         setSource(value);
         confirm(false);
