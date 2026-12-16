@@ -1,4 +1,4 @@
-//! Desktop shell for YuE2 Studio.
+//! Desktop shell for ACE Flash Studio.
 //!
 //! The whole studio is this one executable: the window, and the native service
 //! hosted inside it. The service in turn supervises the `yue2.cpp`
@@ -21,8 +21,8 @@ mod song_notifications;
 
 const STUDIO_PORT_VARIABLE: &str = "YUE_STUDIO_PORT";
 static STUDIO_PORT: std::sync::OnceLock<u16> = std::sync::OnceLock::new();
-const RELEASES_URL: &str = "https://github.com/timoncool/YuE2-Studio/releases/latest";
-const STUDIO_DATA_DIRECTORY: &str = "YuE2 Studio";
+const RELEASES_URL: &str = "https://github.com/therealbroproduct-del/YuE2-Studio/releases/latest";
+const STUDIO_DATA_DIRECTORY: &str = "ACE Flash Studio";
 
 fn configured_studio_port(value: Option<&str>) -> u16 {
     // Port 0 would bind a random port, not the one the clients were told to use.
@@ -98,17 +98,17 @@ fn profile_data_directory() -> PathBuf {
     #[cfg(all(not(windows), not(target_os = "macos")))]
     {
         if let Some(root) = std::env::var_os("XDG_DATA_HOME") {
-            return PathBuf::from(root).join("yue2-studio");
+            return PathBuf::from(root).join("ace-flash-studio");
         }
         if let Some(home) = std::env::var_os("HOME") {
             return PathBuf::from(home)
                 .join(".local")
                 .join("share")
-                .join("yue2-studio");
+                .join("ace-flash-studio");
         }
     }
 
-    std::env::temp_dir().join("yue2-studio")
+    std::env::temp_dir().join("ace-flash-studio")
 }
 
 /// A portable copy, or an installation into a folder it can write to: then the
@@ -1315,7 +1315,7 @@ fn appimage_gstreamer_paths(appdir: &std::path::Path, current: impl Fn(&str) -> 
         .filter(|(name, path)| current(name).is_some_and(|value| value != *path))
         .collect();
     if !fixed.is_empty() && current("GST_REGISTRY_1_0").is_none() {
-        fixed.push(("GST_REGISTRY_1_0", cache.join("yue2-studio").join("gstreamer-registry.bin").to_string_lossy().into_owned()));
+        fixed.push(("GST_REGISTRY_1_0", cache.join("ace-flash-studio").join("gstreamer-registry.bin").to_string_lossy().into_owned()));
     }
     fixed
 }
@@ -1805,12 +1805,12 @@ mod tests {
 
     #[test]
     fn the_flags_are_read_anywhere_on_the_command_line() {
-        assert_eq!(parse_launch(&["C:\\YuE2 Studio\\YuE2-Studio.exe"]), Launch::default());
-        assert_eq!(parse_launch(&["YuE2-Studio.exe", "--headless"]), Launch { headless: true, stop: false });
-        assert_eq!(parse_launch(&["YuE2-Studio.exe", "--stop"]), Launch { headless: false, stop: true });
-        assert_eq!(parse_launch(&["YuE2-Studio.exe", "--stop", "--headless"]), Launch { headless: true, stop: true });
-        assert_eq!(parse_launch(&["YuE2-Studio.exe", "--headlessly", "stop"]), Launch::default(), "whole flags only");
-        let handed_over: Vec<String> = vec!["YuE2-Studio.exe".into(), "--headless".into()];
+        assert_eq!(parse_launch(&["C:\\ACE Flash Studio\\ACE-Flash-Studio.exe"]), Launch::default());
+        assert_eq!(parse_launch(&["ACE-Flash-Studio.exe", "--headless"]), Launch { headless: true, stop: false });
+        assert_eq!(parse_launch(&["ACE-Flash-Studio.exe", "--stop"]), Launch { headless: false, stop: true });
+        assert_eq!(parse_launch(&["ACE-Flash-Studio.exe", "--stop", "--headless"]), Launch { headless: true, stop: true });
+        assert_eq!(parse_launch(&["ACE-Flash-Studio.exe", "--headlessly", "stop"]), Launch::default(), "whole flags only");
+        let handed_over: Vec<String> = vec!["ACE-Flash-Studio.exe".into(), "--headless".into()];
         assert!(parse_launch(&handed_over).headless);
     }
 
@@ -1848,7 +1848,7 @@ mod tests {
 
     #[test]
     fn close_to_tray_is_off_until_it_was_saved_on() {
-        let directory = std::env::temp_dir().join(format!("yue2-shell-settings-{}", std::process::id()));
+        let directory = std::env::temp_dir().join(format!("ace-flash-shell-settings-{}", std::process::id()));
         let path = directory.join(SHELL_SETTINGS_FILE);
         assert!(!read_close_to_tray(&path), "no file");
         write_close_to_tray(&path, true).unwrap();
@@ -1864,7 +1864,7 @@ mod tests {
 
     #[test]
     fn runtime_setting_is_off_by_default_and_preserves_existing_close_to_tray() {
-        let directory = std::env::temp_dir().join(format!("yue2-runtime-settings-{}", std::process::id()));
+        let directory = std::env::temp_dir().join(format!("ace-flash-runtime-settings-{}", std::process::id()));
         let path = directory.join(SHELL_SETTINGS_FILE);
         assert!(!read_runtime_player(&path));
         write_close_to_tray(&path, true).unwrap();
@@ -1881,7 +1881,7 @@ mod tests {
 
     #[test]
     fn gstreamer_paths_left_outside_an_extracted_appimage_point_inside_it() {
-        let appdir = std::env::temp_dir().join(format!("yue2-appdir-{}", std::process::id()));
+        let appdir = std::env::temp_dir().join(format!("ace-flash-appdir-{}", std::process::id()));
         std::fs::create_dir_all(appdir.join("usr/lib/gstreamer-1.0")).unwrap();
         let inside = |relative: &str| appdir.join(relative).to_string_lossy().into_owned();
         let cache = PathBuf::from("/home/someone/.cache");
