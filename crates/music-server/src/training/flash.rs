@@ -812,7 +812,7 @@ impl Training {
         let registry_path = dir.join("flash-model-registry.json");
         let settings = input.flash.settings.clone();
         let initial_stage = if input.original_audio { PREPARE } else { CORPUS };
-        let stages = vec![initial_stage, settings.stage_id()];
+        let stages = vec![initial_stage.to_string(), settings.stage_id().to_string()];
         let run = Run {
             id: id.clone(),
             engine: "hotstep".into(),
