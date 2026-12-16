@@ -25,7 +25,7 @@ const sourceCopy: Record<string, { label: string; original: string; generated: s
     confirmOriginal: 'I confirm training on the original audio recordings in this dataset.',
     confirmGenerated: 'I confirm generating new songs from the dataset styles and lyrics.',
     installOriginal: 'Install original-audio preparation for Flash',
-    originalNotReady: 'Install the preparation models and runtime before training on original recordings.',
+    originalNotReady: 'Install the MERT feature encoder, Flash Token Head, stereo latent encoder and CUDA preparation runtime before training on original recordings.',
     unsupported: 'Original-audio preparation is currently packaged for Windows with a supported NVIDIA CUDA driver.',
   },
   ru: {
@@ -35,18 +35,18 @@ const sourceCopy: Record<string, { label: string; original: string; generated: s
     confirmOriginal: 'Подтверждаю обучение на исходных аудиозаписях этого датасета.',
     confirmGenerated: 'Подтверждаю генерацию новых песен по стилям и текстам датасета.',
     installOriginal: 'Установить подготовку оригинального аудио для Flash',
-    originalNotReady: 'Перед обучением на исходных записях нужно установить модели и runtime подготовки.',
+    originalNotReady: 'Перед обучением на исходных записях нужно установить MERT-энкодер признаков, Flash Token Head, Stereo Latent Encoder и CUDA runtime подготовки.',
     unsupported: 'Подготовка оригинального аудио пока доступна в сборке Windows с поддерживаемым драйвером NVIDIA CUDA.',
   },
 };
 
 const sourceHelp: Record<string, { original: string; generated: string }> = {
   en: {
-    original: 'Flash will prepare tokens directly from each full recording, keeping its beat and vocals together.',
+    original: 'Preparation uses a separate YuE2-derived MERT audio-feature encoder and the Flash Token Head (plus the Flash stereo latent encoder for DiT). These are training-only helpers, not music generators or LoRA bases. Each full recording stays mixed: beat and vocals remain together.',
     generated: 'The current synthetic workflow creates training songs from the captions and lyrics; dataset audio is not used.',
   },
   ru: {
-    original: 'Flash подготовит токены прямо из каждой полной записи. Бит и вокал останутся вместе, как в исходном файле.',
+    original: 'Для подготовки используется отдельный MERT-энкодер аудиопризнаков из YuE2 и Flash Token Head (а для DiT — ещё Stereo Latent Encoder). Это вспомогательные компоненты обучения, не генераторы музыки и не базы LoRA. Полная запись остаётся смешанной: бит и вокал сохраняются вместе.',
     generated: 'Существующий режим создаёт новые обучающие песни по описаниям и текстам. Аудиофайлы датасета не используются.',
   },
 };
