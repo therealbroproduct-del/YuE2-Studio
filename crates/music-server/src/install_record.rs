@@ -37,6 +37,8 @@ pub struct RecordedFile {
 /// archive that tells its version apart, relative to where the archive
 /// unpacks or picks into, and that file's size in the archive of the pin.
 const KEY_FILES: &[(&str, &str, u64)] = &[
+    ("https://github.com/scragnog/HOT-Step-CPP/releases/download/v1.7.0/HOT-Step-CPP-v1.7.0-win-x64-cuda13.1.zip", "current.json", 54),
+    ("https://github.com/scragnog/HOT-Step-CPP/releases/download/v1.7.0/HOT-Step-CPP-v1.7.0-win-x64-cuda12.8.zip", "current.json", 54),
     ("https://github.com/ggml-org/llama.cpp/releases/download/b12556/llama-b12556-bin-win-cuda-13.5-x64.zip", "ggml-cuda.dll", 220_921_856),
     ("https://github.com/ggml-org/llama.cpp/releases/download/b12556/llama-b12556-bin-win-cuda-12.4-x64.zip", "ggml-cuda.dll", 789_349_376),
     ("https://github.com/ggml-org/llama.cpp/releases/download/b12556/llama-b12556-bin-win-vulkan-x64.zip", "ggml-vulkan.dll", 44_831_232),

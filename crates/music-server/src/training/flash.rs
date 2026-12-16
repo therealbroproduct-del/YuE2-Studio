@@ -1,9 +1,10 @@
-//! The Flash LM and DiT trainers consume the author's flash-corpus output, not songs
-//! from the YuE2 WAV dataset. Never train with silently skipped examples.
+//! The Flash LM and DiT trainers consume a validated corpus, prepared either
+//! from prompts or from the dataset's original recordings. Never skip examples.
 use super::{
     Active, CardHooks, Dataset, Run, RunStatus, Training, TrainingStepRecord, new_id, now,
 };
 use crate::{ApiError, AppState, Json, State, StatusCode, api_error, music_recipes};
+use crate::downloads::{Asset, AssetKind};
 use anyhow::{Context, Result, ensure};
 use music_engine::yue_train::TrainingStage;
 use serde::{Deserialize, Serialize};
@@ -11,7 +12,7 @@ use std::{
     collections::HashSet,
     fs,
     io::{BufRead, BufReader},
-    path::Path,
+    path::{Component, Path},
 };
 use std::{io::Write, path::PathBuf, sync::Arc};
 
@@ -363,6 +364,7 @@ impl Settings {
 }
 
 pub(super) const CORPUS: &str = "flash-corpus";
+pub(super) const PREPARE: &str = "flash-prepare";
 pub(super) const TRAIN: &str = "flash-lm-train";
 pub(super) const DIT_TRAIN: &str = "flash-dit-train";
 
@@ -402,7 +404,152 @@ pub(crate) struct Start {
     #[serde(default)]
     name: String,
     flash: RunSettings,
+    #[serde(default)]
+    original_audio: bool,
+    #[serde(default)]
     generate_from_prompts: bool,
+}
+
+#[derive(Clone)]
+struct FlashPrepareModels {
+    trainer: PathBuf,
+    mert: PathBuf,
+    head: PathBuf,
+    model_dir: PathBuf,
+}
+
+const FLASH_MERT: Asset = Asset {
+    id: "flash-train-yue2-tokenizer",
+    label: "Flash training · YuE2 MERT tokenizer (F16)",
+    kind: AssetKind::Model,
+    url: "https://huggingface.co/scragnog/YuE2-GGUF/resolve/eb7de09/yue2-tok-f16.gguf",
+    relative_path: "models/yue2/yue2-tok-f16.gguf",
+    bytes: 1_211_632_224,
+    unzip_into: None,
+    marker: "yue2-tok-f16.gguf",
+    pick: &[],
+    vram_gb: None,
+    note: "Training only: converts original audio to YuE2 MERT features for Flash tokenization.",
+};
+
+const FLASH_TOKEN_HEAD: Asset = Asset {
+    id: "flash-train-token-head",
+    label: "Flash training · Token Head (F16)",
+    kind: AssetKind::Model,
+    url: "https://huggingface.co/scragnog/ACE-Music-V1-Flash-GGUF/resolve/66bd6d189cfbf04cac6190e1fff9ea33c3f9b983/flash-token-head-f16.gguf",
+    relative_path: "models/flash/flash-token-head-f16.gguf",
+    bytes: 86_339_776,
+    unzip_into: None,
+    marker: "flash-token-head-f16.gguf",
+    pick: &[],
+    vram_gb: None,
+    note: "Training only: maps YuE2 MERT features to ACE Music Flash tokens.",
+};
+
+const FLASH_LATENT_ENCODER: Asset = Asset {
+    id: "flash-train-latent-encoder",
+    label: "Flash training · Stereo Latent Encoder V2 (F16)",
+    kind: AssetKind::Model,
+    url: "https://huggingface.co/scragnog/ACE-Music-V1-Flash-GGUF/resolve/66bd6d189cfbf04cac6190e1fff9ea33c3f9b983/flash-latent-encoder-roman-v2-f16.gguf",
+    relative_path: "models/flash/flash-latent-encoder-roman-v2-f16.gguf",
+    bytes: 156_178_912,
+    unzip_into: None,
+    marker: "flash-latent-encoder-roman-v2-f16.gguf",
+    pick: &[],
+    vram_gb: None,
+    note: "Training only: required to prepare original-audio targets for Flash DiT adapter training.",
+};
+
+const FLASH_PREPARE_CUDA13: Asset = Asset {
+    id: "flash-prepare-hotstep-v1-7-cuda13",
+    label: "Flash audio preparation · HOT-Step v1.7.0 CUDA 13.1",
+    kind: AssetKind::Runtime,
+    url: "https://github.com/scragnog/HOT-Step-CPP/releases/download/v1.7.0/HOT-Step-CPP-v1.7.0-win-x64-cuda13.1.zip",
+    relative_path: "runtimes/HOT-Step-CPP-v1.7.0-win-x64-cuda13.1.zip",
+    bytes: 309_130_981,
+    unzip_into: Some("flash-prepare-v1.7.0-win-cuda13.1"),
+    marker: "app",
+    pick: &[],
+    vram_gb: None,
+    note: "Native ace-train flash-prepare executable and its matching CUDA 13.1 runtime.",
+};
+
+const FLASH_PREPARE_CUDA12: Asset = Asset {
+    id: "flash-prepare-hotstep-v1-7-cuda12",
+    label: "Flash audio preparation · HOT-Step v1.7.0 CUDA 12.8",
+    kind: AssetKind::Runtime,
+    url: "https://github.com/scragnog/HOT-Step-CPP/releases/download/v1.7.0/HOT-Step-CPP-v1.7.0-win-x64-cuda12.8.zip",
+    relative_path: "runtimes/HOT-Step-CPP-v1.7.0-win-x64-cuda12.8.zip",
+    bytes: 311_345_043,
+    unzip_into: Some("flash-prepare-v1.7.0-win-cuda12.8"),
+    marker: "app",
+    pick: &[],
+    vram_gb: None,
+    note: "Native ace-train flash-prepare executable and its matching CUDA 12.8 runtime.",
+};
+
+const FLASH_LATENT_REGISTRY: &str = r#"{"files":[{"id":"flash-latent-encoder-roman-v2-f16","filename":"flash-latent-encoder-roman-v2-f16.gguf","role":"flash","family":"flash","subdir":"flash","variant":"latent-encoder","sizeBytes":156178912,"sha256":"5420d7b1830d09284d7cd31d7ffb71c019378751676684a0df36d675c8acd6f4","repo":"scragnog/ACE-Music-V1-Flash-GGUF"}]}"#;
+
+fn flash_prepare_runtime_asset() -> Result<&'static Asset> {
+    ensure!(cfg!(windows), "Original-audio Flash preparation is currently packaged for Windows.");
+    match crate::trainer_cuda_build() {
+        Some(crate::hardware::CudaBuild::Cuda12) => Ok(&FLASH_PREPARE_CUDA12),
+        Some(crate::hardware::CudaBuild::Cuda13) => Ok(&FLASH_PREPARE_CUDA13),
+        None => anyhow::bail!("A supported NVIDIA CUDA training build is required for original-audio Flash preparation."),
+    }
+}
+
+fn original_audio_dataset(dataset: &Dataset, settings: &Settings, folder: &Path) -> Result<(Vec<u8>, usize)> {
+    settings.validate()?;
+    ensure!(
+        settings.seed <= u64::from(u32::MAX),
+        "The studio supports Flash seeds up to 4294967295"
+    );
+    let audio_root = folder.join("audio").canonicalize().context("Dataset audio folder is missing")?;
+    ensure!(audio_root.is_dir(), "Dataset audio folder is not a directory");
+    let mut samples = Vec::new();
+    for item in &dataset.items {
+        if !item.style.contains(&settings.caption_filter) {
+            continue;
+        }
+        ensure!(
+            !item.style.trim().is_empty() && (item.instrumental || !item.lyrics.trim().is_empty()),
+            "Flash needs a style and either lyrics or Instrumental: {}",
+            item.title
+        );
+        ensure!(item.seconds.is_finite() && item.seconds > 0., "Invalid duration: {}", item.title);
+        let duration = item.seconds.min(MAX_SECONDS);
+        ensure!(
+            (duration * FRAMES_PER_SECOND).floor()
+                >= f64::from(if settings.target == Target::Dit { DIT_MIN_FRAMES } else { settings.window() }),
+            "Song shorter than the token window: {}",
+            item.title
+        );
+        let relative = Path::new(&item.file);
+        ensure!(
+            relative.components().count() == 1
+                && matches!(relative.components().next(), Some(Component::Normal(_))),
+            "Invalid dataset audio file name: {}",
+            item.file
+        );
+        let audio = audio_root.join(relative).canonicalize()
+            .with_context(|| format!("Missing original audio for {}", item.title))?;
+        ensure!(audio.starts_with(&audio_root) && audio.is_file(), "Dataset audio path escapes its folder: {}", item.file);
+        samples.push(serde_json::json!({
+            "audio_path": audio.to_string_lossy(),
+            "caption": item.style,
+            "lyrics": if item.instrumental { "" } else { &item.lyrics },
+            "duration": duration,
+            "language": "russian",
+        }));
+    }
+    ensure!(
+        samples.len() > settings.held_out() as usize,
+        "Need more than {} matching original recordings",
+        settings.held_out()
+    );
+    let count = samples.len();
+    Ok((serde_json::to_vec_pretty(&serde_json::json!({ "samples": samples }))?, count))
 }
 
 fn prompts(dataset: &Dataset, settings: &Settings) -> Result<(Vec<u8>, usize)> {
@@ -455,12 +602,20 @@ pub(crate) async fn start(
     Json(input): Json<Start>,
 ) -> Result<Json<Run>, (StatusCode, Json<ApiError>)> {
     let result: Result<Run> = async {
-        ensure!(input.generate_from_prompts, "Flash generates new training songs from prompts, not the original audio. Confirm this first.");
+        ensure!(
+            input.original_audio || input.generate_from_prompts,
+            "Choose original audio or confirm generation from prompts before starting Flash training."
+        );
         crate::trainer_ready(&state).map_err(anyhow::Error::msg)?;
         let dl = state.hotstep_cover.clone();
         let profile = input.flash.profile.clone();
         let dit = input.flash.settings.target == Target::Dit;
         let models = tokio::task::spawn_blocking(move || music_recipes::flash_training_models(&dl, &profile, dit)).await??;
+        let prepare_models = if input.original_audio {
+            Some(state.training.flash_prepare_models(dit)?)
+        } else {
+            None
+        };
         let _exclusive = state.engine_use.try_write().context("The local music engine is busy.")?;
         crate::no_song_rendering(&state).await.map_err(anyhow::Error::msg)?;
         ensure!(!state.prepare.lock().unwrap_or_else(|p| p.into_inner()).as_ref().is_some_and(|job| !job.finished),
@@ -468,13 +623,18 @@ pub(crate) async fn start(
         ensure!(!crate::trainer_runtime_missing(&state), "Install the CUDA training runtime first.");
         let (trainer, identity) = state.training.flash_trainer()?;
         let dataset = state.training.dataset(&input.dataset_id)?;
-        let (lines, expected) = prompts(&dataset, &input.flash.settings)?;
+        let (lines, expected) = if input.original_audio {
+            let folder = state.training.dataset_folder(&input.dataset_id)?;
+            original_audio_dataset(&dataset, &input.flash.settings, &folder)?
+        } else {
+            prompts(&dataset, &input.flash.settings)?
+        };
         ensure!(state.training.active_run().await.is_none(), "A training run is already going.");
         state.ace_runtime.stop().await?;
         state.minimax.stop().await;
         crate::evict_kept_models(&state, "before Flash training").await;
         let hooks = crate::card_hooks(&state).await;
-        state.training.start_flash(input, dataset, models, trainer, identity, lines, expected, hooks, state.engine_runtime.library_dir()).await
+        state.training.start_flash(input, dataset, models, trainer, identity, lines, expected, prepare_models, hooks, state.engine_runtime.library_dir()).await
     }.await;
     result
         .map(Json)
@@ -565,8 +725,42 @@ impl Training {
         crate::downloads::RequestId,
         impl std::future::Future<Output = bool> + use<>,
     ) {
-        let asset = &super::selected_pack()[0];
-        self.downloader.queue_set_with_id(super::SCOPE.into(), vec![asset])
+        let pack = super::selected_pack();
+        let runtime = flash_prepare_runtime_asset().unwrap_or(&FLASH_PREPARE_CUDA13);
+        self.downloader.queue_set_with_id(super::SCOPE.into(), vec![
+            &pack[0],
+            &FLASH_MERT,
+            &FLASH_TOKEN_HEAD,
+            &FLASH_LATENT_ENCODER,
+            runtime,
+        ])
+    }
+
+    fn flash_prepare_models(&self, dit: bool) -> Result<FlashPrepareModels> {
+        let runtime = flash_prepare_runtime_asset()?;
+        for asset in [&FLASH_MERT, &FLASH_TOKEN_HEAD] {
+            ensure!(self.downloader.is_installed(asset), "Install {} before training on original audio.", asset.label);
+        }
+        if dit {
+            ensure!(self.downloader.is_installed(&FLASH_LATENT_ENCODER),
+                "Install the Flash Stereo Latent Encoder before DiT training on original audio.");
+        }
+        ensure!(self.downloader.is_installed(runtime), "Install the HOT-Step Flash audio preparation runtime first.");
+        let payload = match crate::trainer_cuda_build() {
+            Some(crate::hardware::CudaBuild::Cuda12) => "v1.7.0-ed96f7391b10-cuda12.8",
+            Some(crate::hardware::CudaBuild::Cuda13) => "v1.7.0-ed96f7391b10-cuda13.1",
+            None => anyhow::bail!("A supported NVIDIA CUDA training build is required."),
+        };
+        let trainer = self.downloader.picked_into(runtime)
+            .join("app").join(payload).join("engine")
+            .join(if cfg!(windows) { "ace-train.exe" } else { "ace-train" });
+        ensure!(trainer.is_file(), "The HOT-Step Flash audio preparation executable is missing.");
+        Ok(FlashPrepareModels {
+            trainer,
+            mert: self.downloader.path_of(&FLASH_MERT),
+            head: self.downloader.path_of(&FLASH_TOKEN_HEAD),
+            model_dir: self.models_dir(),
+        })
     }
 
     pub(crate) fn flash_trainer(&self) -> Result<(PathBuf, super::TrainerIdentity)> {
@@ -575,6 +769,9 @@ impl Training {
             identity.supports_native_bases() && corpus_program(&trainer).is_file(),
             "Install the HOT-Step training pack with Flash support."
         );
+        self.flash_prepare_models(false)?;
+        ensure!(self.downloader.is_installed(&FLASH_LATENT_ENCODER),
+            "Install the Flash Stereo Latent Encoder to complete the Flash training pack.");
         Ok((trainer, identity))
     }
 
@@ -587,6 +784,7 @@ impl Training {
         identity: super::TrainerIdentity,
         lines: Vec<u8>,
         expected: usize,
+        prepare_models: Option<FlashPrepareModels>,
         card: CardHooks,
         libraries: PathBuf,
     ) -> Result<Run> {
@@ -596,8 +794,11 @@ impl Training {
         let dir = self.run_dir(&id)?;
         let corpus = dir.join("corpus");
         let output = dir.join("flash-output");
-        let prompt_path = dir.join("prompts.jsonl");
+        let prompt_path = if input.original_audio { dir.join("flash-source-dataset.json") } else { dir.join("prompts.jsonl") };
+        let registry_path = dir.join("flash-model-registry.json");
         let settings = input.flash.settings.clone();
+        let initial_stage = if input.original_audio { PREPARE } else { CORPUS };
+        let stages = vec![initial_stage, settings.stage_id()];
         let run = Run {
             id: id.clone(),
             engine: "hotstep".into(),
@@ -626,8 +827,8 @@ impl Training {
             trainer: Some(identity),
             training_base: None,
             status: RunStatus::Running,
-            stage: Some(CORPUS.into()),
-            stages: vec![CORPUS.into(), settings.stage_id().into()],
+            stage: Some(initial_stage.into()),
+            stages,
             steps: vec![],
             error: None,
             created_at: now(),
@@ -656,25 +857,48 @@ impl Training {
         tokio::spawn(async move {
             (card.take)().await;
             let outcome = async {
-                let render = TrainingStage {
-                    id: CORPUS,
-                    args: vec![
-                        "--lm".into(),
-                        lm.clone().into(),
-                        "--dit".into(),
-                        dit.clone().into(),
-                        "--decoder".into(),
-                        decoder.into(),
-                        "--prompts".into(),
-                        prompt_path.into(),
-                        "--out".into(),
-                        corpus.clone().into(),
-                    ],
+                let render = if let Some(preparation) = prepare_models.as_ref() {
+                    let mut args = vec![
+                        "flash-prepare".into(),
+                        "--dataset".into(), prompt_path.as_os_str().to_owned(),
+                        "--out".into(), corpus.as_os_str().to_owned(),
+                        "--mert".into(), preparation.mert.as_os_str().to_owned(),
+                        "--head".into(), preparation.head.as_os_str().to_owned(),
+                    ];
+                    if settings.target == Target::Dit {
+                        fs::write(&registry_path, FLASH_LATENT_REGISTRY)?;
+                        args.extend([
+                            "--latent-encoder".into(), "flash-latent-encoder-roman-v2-f16".into(),
+                            "--model-registry".into(), registry_path.as_os_str().to_owned(),
+                            "--models".into(), preparation.model_dir.as_os_str().to_owned(),
+                        ]);
+                    }
+                    args.extend(["--seed".into(), settings.seed.to_string().into()]);
+                    TrainingStage { id: PREPARE, args }
+                } else {
+                    TrainingStage {
+                        id: CORPUS,
+                        args: vec![
+                            "--lm".into(),
+                            lm.clone().into(),
+                            "--dit".into(),
+                            dit.clone().into(),
+                            "--decoder".into(),
+                            decoder.into(),
+                            "--prompts".into(),
+                            prompt_path.as_os_str().to_owned(),
+                            "--out".into(),
+                            corpus.as_os_str().to_owned(),
+                        ],
+                    }
                 };
+                let prepared = prepare_models.as_ref();
+                let prepare_exe = prepared.map_or(trainer.as_path(), |models| models.trainer.as_path());
+                let prepare_libraries = prepared.and_then(|models| models.trainer.parent()).or(Some(libraries.as_path()));
                 if !training
                     .work(
-                        &trainer,
-                        Some(&libraries),
+                        prepare_exe,
+                        prepare_libraries,
                         &dir,
                         &id,
                         vec![render],

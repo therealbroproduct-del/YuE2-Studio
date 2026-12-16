@@ -8,6 +8,11 @@ use std::path::Path;
 use anyhow::{bail, Result};
 
 const PINNED: &[(&str, &str)] = &[
+    ("https://huggingface.co/scragnog/YuE2-GGUF/resolve/eb7de09/yue2-tok-f16.gguf", "aaea8c9fb75bf83baf3b99bac27a0eba61029e747df703a11e91a53309695687"),
+    ("https://huggingface.co/scragnog/ACE-Music-V1-Flash-GGUF/resolve/66bd6d189cfbf04cac6190e1fff9ea33c3f9b983/flash-token-head-f16.gguf", "653503c5989602c916bb8ccff3a8826e685366b2bb35d4e0ade1836b1d49892e"),
+    ("https://huggingface.co/scragnog/ACE-Music-V1-Flash-GGUF/resolve/66bd6d189cfbf04cac6190e1fff9ea33c3f9b983/flash-latent-encoder-roman-v2-f16.gguf", "5420d7b1830d09284d7cd31d7ffb71c019378751676684a0df36d675c8acd6f4"),
+    ("https://github.com/scragnog/HOT-Step-CPP/releases/download/v1.7.0/HOT-Step-CPP-v1.7.0-win-x64-cuda13.1.zip", "469777941eda6eb65a2162fb36e1127b5cf0cce5468c5702b451bc47ee76a35e"),
+    ("https://github.com/scragnog/HOT-Step-CPP/releases/download/v1.7.0/HOT-Step-CPP-v1.7.0-win-x64-cuda12.8.zip", "17d81a8357f580be78e7f4edc9156ba490665ef23ee31b5ce209ab31527108a5"),
     (crate::acpp::SOXR_URL, "1c2177da4871f1713b666f576f83be649980b66d783723d9572a0ffffe67fe26"),
     ("https://developer.download.nvidia.com/compute/cuda/redist/libcufft/windows-x86_64/libcufft-windows-x86_64-12.4.0.43-archive.zip", "69d0ad8dc3a1be66f01a748a8206d0ceaafa56939474663fbe790dc3e91d2009"),
     ("https://files.pythonhosted.org/packages/20/e2/fc9a0e985249d873150276d5afb02e39a66817fedbf1a385724393e505ed/nvidia_cublas_cu12-12.9.2.10-py3-none-win_amd64.whl", "623f43027d40d44ceadf0043f002bd25cf353e8f13ce90b9a87057019f560661"),
