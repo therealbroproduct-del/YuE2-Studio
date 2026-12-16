@@ -150,7 +150,8 @@ interface CreatePanelProps {
   onCancelAll?: () => void;
   musicEngine?: MusicEngine;
   onMusicEngineChange?: (engine: MusicEngine) => void;
-  onPairBadge?: (badge: import('../services/musicPair').PairBadge | undefined) => void;
+  flashOnly?: boolean;
+  onPairBadge ?= (badge: import('../services/musicPair').PairBadge | undefined) => void;
   onOpenEngines?: (engine: MusicEngine | 'updates') => void;
   isGenerating: boolean;
   generationPaused?: boolean;
@@ -622,7 +623,7 @@ function goToField(field?: string): boolean {
   return true;
 }
 
-export const CreatePanel: React.FC<CreatePanelProps> = ({ onGenerate, onCancelJob, onCancelAll, musicEngine = 'local', onMusicEngineChange, onPairBadge, onOpenEngines, isGenerating, generationPaused = false, activeJobCount = 0, queueBusy = isGenerating || activeJobCount > 0, queuedScoreComposition, initialData, request, playlists, onCreatePlaylist, playlistId, onChoosePlaylist }) => {
+export const CreatePanel: React.FC<CreatePanelProps> = ({ onGenerate, onCancelJob, onCancelAll, musicEngine = 'local', onMusicEngineChange, flashOnly = false, onPairBadge, onOpenEngines, isGenerating, generationPaused = false, activeJobCount = 0, queueBusy = isGenerating || activeJobCount > 0, queuedScoreComposition, initialData, request, playlists, onCreatePlaylist, playlistId, onChoosePlaylist }) => {
   const { t, language, songCount } = useI18n();
   const createLocale = createTextStrings[language];
   const cfgScaleLabel = language === 'en' ? t('cfgScale') : createLocale.createCfgScale;
@@ -686,6 +687,12 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({ onGenerate, onCancelJo
   const audioCpp = nativeEngine === 'audio.cpp';
   const recipe = native.profile?.recipe;
   const recipes = groupRecipes(native.audioProfiles, native.hotstepProfiles, native.acemusicProfiles, native.bridgeProfiles);
+  if (flashOnly) {
+    for (const [key, family] of recipes) {
+      if (key !== 'recipe:ace_music') recipes.delete(key);
+      else family.routes = family.routes.filter(route => route.engine === 'acemusic-cpp');
+    }
+  }
   const recipeFamily = recipe && recipes.get(recipeKey(recipe));
   const recipeRoute = recipeFamily?.routes.find(route => route.engine === nativeEngine && route.profiles.some(profile => profile.id === native.selectedId));
   const parameters = recipe && recipeParameters(recipe, native.settings.parameters);
@@ -1644,7 +1651,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({ onGenerate, onCancelJo
     ...musicModels.map(model => ({ value: `cloud:${model.id}`, label: model.name || model.id, group: musicStrings.groupCloud })),
     ...(modelChoice.startsWith('cloud:') && !musicModels.some(model => `cloud:${model.id}` === modelChoice)
       ? [{ value: modelChoice, label: modelChoice.slice('cloud:'.length), group: musicStrings.groupCloud }] : []),
-  ];
+  ].filter(option => !flashOnly || option.value === 'recipe:ace_music');
   const nativeUnloaded = Boolean(nativeEngine && pair.matching && pair.status?.manually_unloaded);
   const nativePrepared = Boolean(nativeEngine && !nativeUnloaded && ((pair.matching && pair.status?.stage === 'ready') || (pairSource && pairKey(pair.status?.active) === pairKey(pairSource))));
   const nativeOnDemand = nativeEngine === 'audio.cpp' || nativeEngine === 'hotstep' || managedRecipe(nativeEngine);
