@@ -679,6 +679,15 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({ onGenerate, onCancelJo
   const [mmPanes, setMmPanes] = useState(() => splitCaption(''));
   const aceOptions = aceEngine ? aceTaskOptions(aceTask) : undefined;
   const native = useNativeMusicProfiles(nativeEngine, Boolean(onMusicEngineChange));
+  useEffect(() => {
+    if (!flashOnly || nativeEngine !== 'hotstep') return;
+    const flashProfiles = native.hotstepProfiles.filter(profile => profile.recipe?.family === 'ace_music');
+    const selected = flashProfiles.find(profile => profile.ready && profile.recommended)
+      ?? flashProfiles.find(profile => profile.ready)
+      ?? flashProfiles.find(profile => profile.recommended)
+      ?? flashProfiles[0];
+    if (selected && native.selectedId !== selected.id) native.select(selected.id, 'hotstep');
+  }, [flashOnly, nativeEngine, native.hotstepProfiles, native.selectedId, native.select]);
   const installedNativeAdapters = native.profile?.native_adapters ?? [];
   const selectedNativeAdapters = aceEngine ? aceAdapters : miniMaxEngine ? miniMaxAdapters : [];
   const enabledNativeAdapters = selectedNativeAdapters.filter(adapter => !adapter.disabled);
@@ -690,7 +699,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({ onGenerate, onCancelJo
   if (flashOnly) {
     for (const [key, family] of recipes) {
       if (key !== 'recipe:ace_music') recipes.delete(key);
-      else family.routes = family.routes.filter(route => route.engine === 'acemusic-cpp');
+      else family.routes = family.routes.filter(route => route.engine === 'hotstep');
     }
   }
   const recipeFamily = recipe && recipes.get(recipeKey(recipe));
