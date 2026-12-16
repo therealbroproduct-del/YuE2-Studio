@@ -9204,13 +9204,13 @@ fn engine_bundle_root() -> PathBuf {
     env::var_os("YUE_ENGINE_ROOT")
         .map(PathBuf::from)
         .or_else(|| env::var_os("YUE_ENGINE_BIN").map(PathBuf::from).and_then(|path| path.parent().map(std::path::Path::to_path_buf)))
-        .or_else(|| std::env::current_exe().ok().and_then(|path| path.parent().map(|parent| parent.join("resources").join("yue2-cpp"))).map(|beside| {
+        .or_else(|| std::env::current_exe().ok().and_then(|path| path.parent().map(|parent| parent.join("resources").join("ace-flash-runtime"))).map(|beside| {
             // In a macOS app bundle the executable is Contents/MacOS/<name> and
             // bundled resources are in Contents/Resources.
-            let in_bundle = beside.ancestors().nth(3).map(|contents| contents.join("Resources").join("resources").join("yue2-cpp"));
+            let in_bundle = beside.ancestors().nth(3).map(|contents| contents.join("Resources").join("resources").join("ace-flash-runtime"));
             // A Linux package puts the executable in usr/bin and the resources
             // in usr/lib/<product name>, the AppImage under its own usr.
-            let in_package = beside.ancestors().nth(3).map(|usr| usr.join("lib").join("YuE2 Studio").join("resources").join("yue2-cpp"));
+            let in_package = beside.ancestors().nth(3).map(|usr| usr.join("lib").join("ACE Flash Studio").join("resources").join("ace-flash-runtime"));
             match (in_bundle, in_package) {
                 (Some(path), _) if cfg!(target_os = "macos") && path.is_dir() => path,
                 (_, Some(path)) if cfg!(target_os = "linux") && !beside.is_dir() && path.is_dir() => path,
