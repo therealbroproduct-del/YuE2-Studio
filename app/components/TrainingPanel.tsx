@@ -784,13 +784,13 @@ const TrainerRecipeForm: React.FC<{ schema: TrainerRecipeSchema; draft: TrainerR
   </div>;
 };
 
-const TrainStep: React.FC<{ state: TrainingState; recipe: Recipe; setRecipe: (recipe: Recipe) => void; extension?: TrainerRecipeSubmission; setExtension: (extension: TrainerRecipeSubmission) => void; trainerId: string; setTrainerId: (id: string) => void; baseId: string; setBaseId: (id: string) => void; dataset: Dataset; job: PrepareStatus | null; onBack: () => void; onStarted: () => void; onChanged: (dataset: Dataset) => void; onRefresh: () => void; onError: (message: string) => void; ownModelFile: string | null }> = ({ state, recipe, setRecipe, extension, setExtension, trainerId, setTrainerId, baseId, setBaseId, dataset, job, onBack, onStarted, onChanged, onRefresh, onError, ownModelFile }) => {
+const TrainStep: React.FC<{ state: TrainingState; recipe: Recipe; setRecipe: (recipe: Recipe) => void; extension?: TrainerRecipeSubmission; setExtension: (extension: TrainerRecipeSubmission) => void; trainerId: string; setTrainerId: (id: string) => void; baseId: string; setBaseId: (id: string) => void; dataset: Dataset; job: PrepareStatus | null; onBack: () => void; onStarted: () => void; onChanged: (dataset: Dataset) => void; onRefresh: () => void; onError: (message: string) => void; ownModelFile: string | null; flashOnly?: boolean }> = ({ state, recipe, setRecipe, extension, setExtension, trainerId, setTrainerId, baseId, setBaseId, dataset, job, onBack, onStarted, onChanged, onRefresh, onError, ownModelFile, flashOnly = false }) => {
   const { t, tt, songs } = useStrings();
   const [advanced, setAdvanced] = useState(false);
   const [starting, setStarting] = useState(false);
   const { language } = useI18n();
   const words = trainingPanelStrings[language];
-  const [trainingEngine, setTrainingEngine] = useState<'yue2' | 'sa3' | 'heartmula' | 'flash'>('yue2');
+  const [trainingEngine, setTrainingEngine] = useState<'yue2' | 'sa3' | 'heartmula' | 'flash'>(flashOnly ? 'flash' : 'yue2');
   const [installingBase, setInstallingBase] = useState(false);
   const [revealError, setRevealError] = useState<string | null>(null);
   const trainers = state.trainers ?? [];
@@ -854,12 +854,12 @@ const TrainStep: React.FC<{ state: TrainingState; recipe: Recipe; setRecipe: (re
   );
   return (
     <div className="space-y-3">
-      <label className="block max-w-sm">
+      {!flashOnly && <label className="block max-w-sm">
         <span className={LABEL}>{(sa3TrainingText[language] ?? sa3TrainingText.en)[0]}</span>
         <Select<string> label={(sa3TrainingText[language] ?? sa3TrainingText.en)[0]} className="mt-1" inputClassName={CONTROL} value={trainingEngine}
           onChange={engine => setTrainingEngine(engine === 'heartmula' || engine === 'sa3' || engine === 'flash' ? engine : 'yue2')}
           options={[{ value: 'yue2', label: 'YuE2' }, { value: 'flash', label: 'ACE Music V1 Flash · HOT-Step' }, { value: 'heartmula', label: 'HeartMuLa 3B · HOT-Step' }, { value: 'sa3', label: 'Stable Audio 3 Medium · HOT-Step' }]} />
-      </label>
+      </label>}
       {trainingEngine !== 'yue2' ? <>
         {trainingEngine === 'flash' ? <FlashTraining key={dataset.id} dataset={dataset} state={state} busy={Boolean(state.active || preparing)} language={language}
           labels={{ start: t('trainingStart'), steps: t('trainingSteps'), rank: t('loraRank'), alpha: t('loraAlpha'), lr: t('learningRate'), seed: t('seed') }}
@@ -1282,7 +1282,7 @@ function TrainingDropZone({ onPicked, disabled, children }: { onPicked: (files: 
     title={t('trainingDropTitle')} hint={t('trainingDropHint')}>{children}</DropZone>;
 }
 
-export const TrainingPanel: React.FC<{ onSingWith?: (voiceId: string) => void }> = ({ onSingWith }) => {
+export const TrainingPanel: React.FC<{ onSingWith?: (voiceId: string) => void; flashOnly?: boolean }> = ({ onSingWith, flashOnly = false }) => {
   const { t, tt } = useStrings();
   const { language } = useI18n();
   const [state, setState] = useState<TrainingState | null>(null);
@@ -1543,7 +1543,7 @@ export const TrainingPanel: React.FC<{ onSingWith?: (voiceId: string) => void }>
         trainerId={chosenTrainerId ?? ''} setTrainerId={id => setTrainerIds(current => ({ ...current, [dataset.id]: id }))}
         baseId={bases[dataset.id] ?? 'stock'} setBaseId={next => setBases(current => ({ ...current, [dataset.id]: next }))}
         dataset={dataset} job={job} onBack={() => setStep('songs')} onStarted={() => { setStep('result'); void refresh(); }}
-        onChanged={replace} onRefresh={() => void refresh()} onError={setError} ownModelFile={ownModelNames ? null : ownModel} />}
+        onChanged={replace} onRefresh={() => void refresh()} onError={setError} ownModelFile={ownModelNames ? null : ownModel} flashOnly={flashOnly} />}
       {dataset && step === 'result' && (
         <div className="space-y-3">
           {runs.length === 0 && <p className="text-sm text-zinc-500">{t('trainingNoRuns')}</p>}
