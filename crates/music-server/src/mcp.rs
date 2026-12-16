@@ -4460,11 +4460,50 @@ fn moment(text: &str, end: bool) -> Result<i64, String> {
 }
 
 /// What an agent is told when it connects.
-const INSTRUCTIONS: &str = "You drive YuE2 Studio on this computer. Every tool runs the same code as a button of the studio, the user sees what you do in its window, and every change a tool makes - all but the window's own controls - is written into its Activity journal. Start with studio_status. Long work (songs, stems, karaoke, dataset preparation, training) is a job: start it, then studio_wait instead of polling. The graphics card runs one heavy job at a time; while a LoRA trains no song is made. Look ids up instead of guessing them: library_songs_list, training_status, dataset_get, lora_list, models_status. Before writing for the model yourself read writing_guide and writing_examples. When the user has made you the studio's writing assistant, answer its requests: assistant_requests_wait, then assistant_request_answer. The whole guide is the resource studio://skill (prompt 'studio').";
+const INSTRUCTIONS: &str = "You drive ACE Flash Studio on this computer. Music generation uses only ACE Music V1 Flash · HOT-Step · BF16. Read music_recipe_list and music_recipe_get before song_create; use the exact music_source and compatible ACE Music V1 Flash LoRA adapters. The user sees the work in the studio window, and changes made by tools are written into its Activity journal. Start with studio_status. Long work (songs, dataset preparation and Flash LoRA training) is a job: start it, then use studio_wait instead of polling. The graphics card runs one heavy job at a time; while a LoRA trains no song is made. Look ids up instead of guessing: library_songs_list, training_status and dataset_get. Before writing lyrics or a style prompt read writing_guide and writing_examples. When the user has made you the studio's writing assistant, answer its requests: assistant_requests_wait, then assistant_request_answer. The whole guide is the resource studio://skill (prompt 'studio').";
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn flash_studio_mcp_hides_other_generation_engines() {
+        for allowed in [
+            "song_create",
+            "music_recipe_list",
+            "music_recipe_get",
+            "lora_search_hf",
+            "lora_hf_files",
+            "lora_install_hf",
+            "hotstep_flash_training_install",
+            "hotstep_flash_original_training_install",
+            "hotstep_flash_training_start",
+            "training_status",
+            "training_cancel",
+        ] {
+            assert!(visible_in_flash_studio(allowed), "{allowed} should be visible");
+        }
+        for hidden in [
+            "models_catalog",
+            "models_select",
+            "music_pair_select",
+            "ace_music_profiles",
+            "minimax_music_profiles",
+            "audio_cpp_music_models",
+            "hotstep_sa3_training_start",
+            "hotstep_heartmula_install",
+            "rvc_training_start",
+            "training_start",
+            "lora_list",
+            "lora_install_catalog",
+        ] {
+            assert!(!visible_in_flash_studio(hidden), "{hidden} should be hidden");
+        }
+        let schema = song_create_schema();
+        assert_eq!(schema["properties"]["music_source"]["properties"]["kind"]["const"], "native");
+        assert_eq!(schema["properties"]["music_source"]["properties"]["engine"]["const"], "hotstep");
+        assert_eq!(schema["properties"]["music_source"]["properties"]["model"]["const"], crate::music_recipes::FLASH_PROFILE_ID);
+    }
 
     #[tokio::test]
     async fn library_rating_and_converter_install_cancel_tools_write_the_journal() {
