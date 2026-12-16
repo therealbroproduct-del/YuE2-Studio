@@ -2575,6 +2575,7 @@ function AppContent() {
         onClose={() => setShowSettingsModal(false)}
         theme={theme}
         onToggleTheme={toggleTheme}
+        flashOnly
       />
 
       {/* Mobile Details Modal */}
