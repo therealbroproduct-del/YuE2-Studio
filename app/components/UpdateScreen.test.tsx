@@ -400,7 +400,7 @@ it('keeps only Create, Library and Flash LoRA in the sidebar while updates are s
   const render = (updateShown: boolean) => act(async () => root.render(
     <QueryClientProvider client={client}><Sidebar {...props} updateShown={updateShown} /></QueryClientProvider>,
   ));
-  const navigation = () => [...host.querySelectorAll<HTMLButtonElement>('aside nav button')].map(button => button.title);
+  const navigation = () => [...host.querySelectorAll<HTMLButtonElement>('aside nav > button')].map(button => button.title);
 
   await render(false);
   expect(navigation()).toEqual(['create', 'library', 'adaptersNav']);
