@@ -51,8 +51,8 @@ jobs:
         run: cargo test --locked -p music-engine --lib yue_train::tests
       - name: Service tests
         run: cargo test -p music-server --locked
-      - name: OpenRouter music service against local SSE
-        run: python scripts/test-openrouter-music.py target/debug/music-server.exe
+      - name: Flash-only generation rejects alternate music sources
+        run: python scripts/test-flash-only-generation.py target/debug/music-server.exe
       - name: Selective legacy library migration through Studio MCP
         run: python scripts/test-legacy-library-import.py target/debug/music-server.exe
 
