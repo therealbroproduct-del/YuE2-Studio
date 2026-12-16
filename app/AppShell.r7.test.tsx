@@ -121,7 +121,7 @@ describe('r7 app shell', () => {
     expect(librarySongsNow()?.[0]).toMatchObject({ liked: true, rating: 4 });
   });
 
-  it.each([['/library', en.library], ['/tools', en.toolsHeading]]).skip('shows the Engines update from %s and returns to it (legacy Models and engines navigation)', async (path, title) => {
+  it.skip.each([['/library', en.library], ['/tools', en.toolsHeading]])('shows the Engines update from %s and returns to it (legacy Models and engines navigation)', async (path, title) => {
     window.history.replaceState({}, '', path);
     const request = studioRequests(url => {
       if (url === '/setup/update') return Response.json({
