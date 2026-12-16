@@ -1315,6 +1315,9 @@ fn visible_in_flash_studio(name: &str) -> bool {
     ) {
         return false;
     }
+    if name == "song_job_score_again" {
+        return false;
+    }
     if matches!(name,
         "engine_hip_status" | "engine_hip_install" | "engine_hip_cancel"
             | "engine_options_get" | "engine_options_set"
@@ -2676,7 +2679,7 @@ fn tools() -> &'static [Tool] {
             },
             Tool {
                 name: "music_recipe_get",
-                description: "Read one profile before song_create: prompt_guide, examples, presets, options, score input, adapter compatibility, duration range and download progress. Copy its exact music_source.",
+                description: "Read the single ACE Music V1 Flash · HOT-Step · BF16 profile before song_create: prompt guide, examples, presets, supported parameters, duration range, LM/DiT adapter slots and installation state. Copy its exact music_source. This profile does not support ABC score input.",
                 schema: music_recipe_schema,
                 call: |args| music_recipe_call(args, Method::GET),
             },
@@ -3702,7 +3705,7 @@ fn tools() -> &'static [Tool] {
             },
             Tool {
                 name: "hotstep_flash_training_install",
-                description: "Install HOT-Step Flash training tools and CUDA dependencies without the YuE2 base or separator. Check training_status and use training_pack_cancel to cancel.",
+                description: "Install the ACE Music V1 Flash training tools and required CUDA dependencies. This pack does not install or require the YuE2 base model or separator. Check training_status for readiness.",
                 schema: nothing,
                 call: |_| post("/v1/training/hotstep-flash/install".into(), json!({})),
             },
@@ -3714,7 +3717,7 @@ fn tools() -> &'static [Tool] {
             },
             Tool {
                 name: "hotstep_flash_training_start",
-                description: "Train a Flash LM or DiT LoRA on new synthetic songs, not source recordings. Only after explicit user approval. Use a ready hotstep_cover_profiles entry with recipe.trainer=flash-lm-train. Monitor with training_status.",
+                description: "Train an ACE Music V1 Flash LM or DiT LoRA on newly generated synthetic songs, not original source recordings. Only after explicit user approval. Use the hotstep-flash-bf16 profile returned by music_recipe_get and choose target lm or dit. Monitor with training_status.",
                 schema: || object(json!({
                     "dataset_id":{"type":"string"}, "name":{"type":"string"},
                     "generate_from_prompts":{"type":"boolean","const":true},
@@ -4490,6 +4493,7 @@ mod tests {
             "training_start",
             "lora_list",
             "lora_install_catalog",
+            "song_job_score_again",
             "rvc_preview",
             "rvc_native_runtime_status",
             "score_compose",
