@@ -18,6 +18,7 @@ const pick = async (host: HTMLElement, label: string, option: string) => {
 it('keeps at least one matching Flash song for training without changing the requested holdout', async () => {
   let changed = false;
   const state = {
+    flash_original_supported: true, flash_original_ready: true,
     flash_limits: { max_seconds: 600, frames_per_second: 25, dit_min_frames: 8 },
     pack: [], card_trains: true, flash_trainer_ready: true, listen: { ready: true }, runs: [],
     recipe_defaults: {}, recipe_fields: [],
