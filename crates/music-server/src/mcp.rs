@@ -1305,7 +1305,8 @@ fn visible_in_flash_studio(name: &str) -> bool {
         || name.starts_with("native_music_") || name.starts_with("audio_cpp_")
         || name.starts_with("ace_") || name.starts_with("minimax_")
         || name.starts_with("controlfoley_") || name.starts_with("sound_effect_")
-        || name.starts_with("rvc_training_")
+        || name.starts_with("rvc_") || name.starts_with("score_")
+        || name.starts_with("mulacover_") || name.starts_with("vevo2_")
     {
         return false;
     }
@@ -4496,6 +4497,11 @@ mod tests {
             "training_start",
             "lora_list",
             "lora_install_catalog",
+            "rvc_preview",
+            "rvc_native_runtime_status",
+            "score_compose",
+            "mulacover_runtime_install",
+            "vevo2_model_directory_set",
         ] {
             assert!(!visible_in_flash_studio(hidden), "{hidden} should be hidden");
         }
