@@ -300,15 +300,15 @@ it('opens engine management for the current engine and retains the Create draft'
   expect(sent).toHaveLength(0);
 });
 
-it.each(['popover', 'event'])('closes the model settings popover when Settings opens from %s', async source => {
+it('closes the model settings popover when the Flash-only Settings dialog opens', async () => {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url === '/setup/catalog') return Response.json({ components: [], profiles: [] });
     if (url === '/v1/music/native/hotstep/profiles') return Response.json({
       engine: 'hotstep',
       engine_installed: true,
       profiles: [{
-        id: 'hotstep-flash-q8_0',
-        label: 'ACE Music V1 Flash · Q8_0',
+        id: 'hotstep-flash-bf16',
+        label: 'ACE Music V1 Flash · HOT-Step · BF16',
         total_bytes: 1,
         ready: true,
         missing: [],
@@ -316,7 +316,7 @@ it.each(['popover', 'event'])('closes the model settings popover when Settings o
         recipe: {
           family: 'ace_music',
           title: 'ACE Music V1 Flash',
-          variant: 'Q8_0',
+          variant: 'BF16',
           engine_title: 'HOT-Step',
           engine_key: 'hotstep',
           lyrics: true,
@@ -345,21 +345,15 @@ it.each(['popover', 'event'])('closes the model settings popover when Settings o
     await act(async () => root.render(<AuthProvider><ResponsiveProvider><App /></ResponsiveProvider></AuthProvider>));
     openModelSettings();
     const popoverSelector = '[role="dialog"][aria-label="Model settings"]';
-    const popover = document.querySelector(popoverSelector);
-    expect(popover).not.toBeNull();
+    expect(document.querySelector(popoverSelector)).not.toBeNull();
 
-    if (source === 'popover') {
-      click([...popover!.querySelectorAll('button')].find(button => button.textContent?.startsWith('Models and engines'))!);
-    } else if (source === 'sidebar') {
-      click(host.querySelector('aside button[title="Models and engines"]')!);
-    } else {
-      act(() => { window.dispatchEvent(new CustomEvent('yue:open-settings', { detail: 'models' })); });
-    }
+    act(() => { window.dispatchEvent(new CustomEvent('yue:open-settings', { detail: 'models' })); });
     await flush();
 
     const settings = host.querySelector('[role="dialog"][aria-modal="true"]');
-    expect(settings?.querySelector('#settings-page-title')?.textContent).toBe('Models and engines');
+    expect(settings?.querySelector('#settings-page-title')?.textContent).toBe('account');
     expect(document.querySelector(popoverSelector)).toBeNull();
+    expect(settings?.textContent).not.toContain('Models and engines');
   } finally {
     act(() => root.render(null));
     queryClient.clear();
