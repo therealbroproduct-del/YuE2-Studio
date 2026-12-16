@@ -4779,20 +4779,23 @@ mod tests {
     }
 
     #[test]
-    fn hub_family_is_explicit_on_both_queries_and_defaults_to_yue2() {
+    fn hub_family_is_locked_to_flash_on_both_queries() {
         for name in ["lora_search_hf", "lora_hf_files"] {
             let tool = tools().iter().find(|t| t.name == name).unwrap();
             let mut input = json!({"repo":"owner/model", "q":"demo"});
-            let old = (tool.call)(&input).unwrap().path;
-            assert!(!old.contains("family="));
-            for family in ["yue2-cpp", "acestep-cpp", "minimaxmusic-cpp", "ace-music-v1-flash"] {
+            let base = (tool.call)(&input).unwrap().path;
+            assert!(!base.contains("family="));
+            input["family"] = json!("ace-music-v1-flash");
+            assert_eq!(
+                (tool.call)(&input).unwrap().path,
+                format!("{base}&family=ace-music-v1-flash")
+            );
+            for family in ["yue2-cpp", "acestep-cpp", "minimaxmusic-cpp", "unknown"] {
                 input["family"] = json!(family);
-                assert_eq!((tool.call)(&input).unwrap().path, format!("{old}&family={family}"));
+                assert!((tool.call)(&input).is_err(), "non-Flash family {family} was accepted by {name}");
             }
-            input["family"] = json!("unknown");
-            assert!((tool.call)(&input).is_err());
         }
-        assert_eq!(crate::hub_family(None).ok(), Some("yue2-cpp"));
+        assert_eq!(crate::hub_family(None).ok(), Some("ace-music-v1-flash"));
     }
 
     #[test]
@@ -5182,6 +5185,9 @@ mod tests {
                 other => other.as_str().unwrap_or("string").to_string(),
             };
             match (kind.as_str(), name) {
+                (_, "engine") if tool.name == "music_recipe_profiles" || tool.name.starts_with("music_recipe_") => json!("hotstep"),
+                (_, "model") if tool.name.starts_with("music_recipe_") => json!(crate::music_recipes::FLASH_PROFILE_ID),
+                (_, "family") if matches!(tool.name, "lora_search_hf" | "lora_hf_files" | "lora_install_hf") => json!("ace-music-v1-flash"),
                 ("integer", _) => json!(1),
                 ("number", _) => json!(1.5),
                 ("boolean", _) => json!(true),
@@ -5422,7 +5428,10 @@ mod tests {
         let skill = reply(json!({ "jsonrpc": "2.0", "id": 5, "method": "prompts/get", "params": { "name": "studio" } })).await;
         assert!(skill["result"]["messages"][0]["content"]["text"].as_str().unwrap().contains("MCP"));
         let list = reply(json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" })).await;
-        assert_eq!(list["result"]["tools"].as_array().unwrap().len(), tools().len());
+        let listed = list["result"]["tools"].as_array().unwrap();
+        assert_eq!(listed.len(), tools().iter().filter(|tool| visible_in_flash_studio(tool.name)).count());
+        assert!(!listed.iter().any(|tool| tool["name"] == "models_catalog"));
+        assert!(!listed.iter().any(|tool| tool["name"] == "music_pair_select"));
         let unknown = reply(json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "nope" } })).await;
         assert_eq!(unknown["error"]["code"], -32602);
     }
