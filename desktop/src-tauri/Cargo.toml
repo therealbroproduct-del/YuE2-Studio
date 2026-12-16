@@ -3,7 +3,7 @@ name = "yue2-studio-desktop"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-description = "Native Tauri shell for YuE2 Studio"
+description = "Native Tauri shell for ACE Flash Studio"
 
 [lib]
 name = "yue2_studio_desktop"
