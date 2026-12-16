@@ -4110,9 +4110,9 @@ struct HubQuery {
 }
 
 fn hub_family(family: Option<&str>) -> Result<&str, (StatusCode, Json<ApiError>)> {
-    match family.unwrap_or(PRIMARY_MUSIC_ENGINE_ID) {
-        name if adapters::hub_reader(name).is_some() => Ok(name),
-        _ => Err(api_error(StatusCode::BAD_REQUEST, "unknown adapter family".into())),
+    match family.unwrap_or("ace-music-v1-flash") {
+        "ace-music-v1-flash" => Ok("ace-music-v1-flash"),
+        _ => Err(api_error(StatusCode::BAD_REQUEST, "ACE Flash Studio only accepts ACE Music V1 Flash LoRA adapters.".into())),
     }
 }
 
