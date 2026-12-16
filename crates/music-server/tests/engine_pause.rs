@@ -23,7 +23,7 @@ use tokio::{
 };
 
 #[tokio::test]
-async fn active_generation_refuses_pause_while_saved_audio_remains_playable() {
+async fn flash_only_generation_rejects_legacy_sources_without_affecting_saved_audio() {
     let data = tempfile::tempdir().unwrap();
     let engine = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let engine_port = engine.local_addr().unwrap().port();
@@ -36,13 +36,8 @@ async fn active_generation_refuses_pause_while_saved_audio_remains_playable() {
                 "/synth",
                 post(move || async move {
                     count.fetch_add(1, Ordering::Relaxed);
-                    Json(json!({"id":"working"}))
+                    Json(json!({"id":"legacy-job"}))
                 }),
-            )
-            .route(
-                "/job",
-                get(|| async { Json(json!({"status":"running"})) })
-                    .post(|| async { Json(json!({"status":"cancelled"})) }),
             );
         axum::serve(engine, routes).await.unwrap();
     });
@@ -104,84 +99,30 @@ async fn active_generation_refuses_pause_while_saved_audio_remains_playable() {
         .unwrap();
     let id = stored["id"].as_str().unwrap();
 
-    let request = json!({"style":"piano","duration_seconds":10,"music_source":{"kind":"local"}});
     let jobs = format!("{url}/v1/music/jobs");
-    assert_eq!(
-        http.post(&jobs)
-            .json(&request)
+    for source in [
+        json!({"kind":"local"}),
+        json!({"kind":"native","engine":"acestep-cpp","model":"legacy-ace"}),
+        json!({"kind":"openrouter","model":"provider/legacy-music"}),
+    ] {
+        let response = http
+            .post(&jobs)
+            .json(&json!({
+                "style":"piano",
+                "duration_seconds":10,
+                "music_source":source
+            }))
             .send()
-            .await
-            .unwrap()
-            .status(),
-        StatusCode::ACCEPTED
-    );
-    let pause = format!("{url}/engine/pause");
-    assert_eq!(
-        http.post(&pause).send().await.unwrap().status(),
-        StatusCode::CONFLICT
-    );
-    assert_eq!(submitted.load(Ordering::Relaxed), 1);
-    http.post(format!("{jobs}/working"))
-        .send()
-        .await
-        .unwrap()
-        .error_for_status()
-        .unwrap();
-    let paused: Value = http
-        .post(format!("{url}/mcp"))
-        .header("Accept", "application/json, text/event-stream")
-        .json(&json!({"jsonrpc":"2.0","id":1,"method":"tools/call",
-            "params":{"name":"engine_pause","arguments":{}}}))
-        .send()
-        .await
-        .unwrap()
-        .error_for_status()
-        .unwrap()
-        .json()
-        .await
-        .unwrap();
-    assert_eq!(
-        paused["result"]["structuredContent"]["engine_paused"], true,
-        "{paused}"
-    );
-    let journal: Vec<Value> = http
-        .get(format!("{url}/v1/journal"))
-        .send()
-        .await
-        .unwrap()
-        .error_for_status()
-        .unwrap()
-        .json()
-        .await
-        .unwrap();
-    assert!(
-        journal
-            .iter()
-            .any(|entry| entry["source"] == "agent" && entry["target"] == "YuE2 engine paused"),
-        "{journal:?}"
-    );
-    for _ in 0..3 {
-        let status: Value = http
-            .get(format!("{url}/setup/status"))
-            .send()
-            .await
-            .unwrap()
-            .json()
             .await
             .unwrap();
-        assert_eq!(status["engine_paused"], true);
-        assert_eq!(status["engine_ready"], false);
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     }
     assert_eq!(
-        http.post(&jobs)
-            .json(&request)
-            .send()
-            .await
-            .unwrap()
-            .status(),
-        StatusCode::CONFLICT
+        submitted.load(Ordering::Relaxed),
+        0,
+        "no rejected legacy source may reach the YuE2 engine"
     );
-    assert_eq!(submitted.load(Ordering::Relaxed), 1);
+
     let media = http
         .get(format!("{url}/v1/library/media/{id}"))
         .header(RANGE, "bytes=0-15")
@@ -190,7 +131,8 @@ async fn active_generation_refuses_pause_while_saved_audio_remains_playable() {
         .unwrap();
     assert_eq!(media.status(), StatusCode::PARTIAL_CONTENT);
     assert_eq!(&media.bytes().await.unwrap()[..4], b"RIFF");
-    assert_eq!(submitted.load(Ordering::Relaxed), 1);
+    assert_eq!(submitted.load(Ordering::Relaxed), 0);
+
     studio.kill().await.unwrap();
     fixture.abort();
 }
