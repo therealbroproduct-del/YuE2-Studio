@@ -154,3 +154,51 @@ jobs:
         run: npx tsc --noEmit -p .
       - name: Tests
         run: npm test
+
+  # Build the actual Windows desktop installer after the service and interface checks.
+  # This is an unsigned test artifact; signed auto-update releases use build-release.ps1.
+  desktop-windows:
+    needs: [changes, service, interface]
+    if: ${{ needs.changes.outputs.pr_run == '' && needs.changes.outputs.skip_build != 'true' }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            desktop/package-lock.json
+      - uses: Swatinem/rust-cache@v2
+      - name: Install interface dependencies
+        run: npm ci --no-audit --no-fund
+        working-directory: app
+      - name: Install desktop dependencies
+        run: npm ci --no-audit --no-fund
+        working-directory: desktop
+      - name: Ensure NSIS is installed
+        shell: pwsh
+        run: |
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+            choco install nsis -y --no-progress
+          }
+      - name: Build ACE Flash Studio Windows installer
+        run: npm exec tauri build -- --bundles nsis
+        working-directory: desktop
+      - name: Locate installer
+        shell: pwsh
+        run: |
+          $targetRelease = node scripts/release-target-dir.mjs
+          if ($LASTEXITCODE -ne 0) { throw "Could not locate Cargo target directory." }
+          $installerDirectory = Join-Path $targetRelease "bundle\nsis"
+          $installer = Get-ChildItem -LiteralPath $installerDirectory -Filter "*_x64-setup.exe" |
+            Select-Object -First 1
+          if (-not $installer) { throw "ACE Flash Studio NSIS installer was not produced." }
+          "ACE_FLASH_INSTALLER=$($installer.FullName)" >> $env:GITHUB_ENV
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ace-flash-studio-windows-${{ github.sha }}
+          path: ${{ env.ACE_FLASH_INSTALLER }}
+          if-no-files-found: error
+          retention-days: 14
