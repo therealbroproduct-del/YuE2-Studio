@@ -25,7 +25,7 @@ const sourceCopy: Record<string, { label: string; original: string; generated: s
     confirmOriginal: 'I confirm training on the original audio recordings in this dataset.',
     confirmGenerated: 'I confirm generating new songs from the dataset styles and lyrics.',
     installOriginal: 'Install original-audio preparation for Flash',
-    originalNotReady: 'Install the MERT feature encoder, Flash Token Head, stereo latent encoder and CUDA preparation runtime before training on original recordings.',
+    originalNotReady: 'This workflow downloads a YuE2-derived MERT audio-feature encoder (training-only, not a music generator), the Flash Token Head, the stereo latent encoder and the HOT-Step CUDA preparation runtime.',
     unsupported: 'Original-audio preparation is currently packaged for Windows with a supported NVIDIA CUDA driver.',
   },
   ru: {
@@ -35,7 +35,7 @@ const sourceCopy: Record<string, { label: string; original: string; generated: s
     confirmOriginal: 'Подтверждаю обучение на исходных аудиозаписях этого датасета.',
     confirmGenerated: 'Подтверждаю генерацию новых песен по стилям и текстам датасета.',
     installOriginal: 'Установить подготовку оригинального аудио для Flash',
-    originalNotReady: 'Перед обучением на исходных записях нужно установить MERT-энкодер признаков, Flash Token Head, Stereo Latent Encoder и CUDA runtime подготовки.',
+    originalNotReady: 'Для этой подготовки загружается вспомогательный MERT-энкодер признаков из YuE2 (только для обучения, не генератор), Flash Token Head, Stereo Latent Encoder и HOT-Step CUDA runtime.',
     unsupported: 'Подготовка оригинального аудио пока доступна в сборке Windows с поддерживаемым драйвером NVIDIA CUDA.',
   },
 };
