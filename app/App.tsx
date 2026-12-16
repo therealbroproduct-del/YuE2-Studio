@@ -2213,10 +2213,6 @@ function AppContent() {
                 onMusicEngineChange={chooseMusicEngine}
                 flashOnly
                 onPairBadge={setPairBadge}
-                onOpenEngines={(engine) => {
-                  setSettingsSection('engines:' + engine);
-                  setShowSettingsModal(true);
-                }}
                 onGenerate={generations.generate}
                 onCancelJob={generations.cancel}
                 onCancelAll={() => void generations.cancelAll()}
