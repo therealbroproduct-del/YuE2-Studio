@@ -996,12 +996,16 @@ mod tests {
         fs::create_dir_all(&audio).unwrap();
         fs::write(audio.join("voice.wav"), b"original audio").unwrap();
         fs::write(audio.join("instrumental.wav"), b"original instrumental").unwrap();
+        fs::write(audio.join("piano.wav"), b"excluded original").unwrap();
         let dataset: Dataset = serde_json::from_value(serde_json::json!({
             "id": "demo", "name": "demo", "created_at": "today", "items": [
                 {"id":"one","title":"Voice","file":"voice.wav","seconds":120,
                  "lyrics":"мой текст","style":"melancholic underground trap",
                  "lyrics_state":"done","style_state":"done"},
                 {"id":"two","title":"Instrumental","file":"instrumental.wav","seconds":90,
+                 "instrumental":true,"lyrics":"","style":"melancholic trap instrumental",
+                 "lyrics_state":"done","style_state":"done"},
+                {"id":"three","title":"Piano","file":"piano.wav","seconds":90,
                  "instrumental":true,"lyrics":"","style":"dark piano instrumental",
                  "lyrics_state":"done","style_state":"done"}
             ]
@@ -1009,13 +1013,16 @@ mod tests {
         let settings = Settings { holdout: 0, caption_filter: "trap".into(), ..Settings::default() };
         let (bytes, count) = original_audio_dataset(&dataset, &settings, root.path()).unwrap();
         let payload: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(count, 1);
-        assert_eq!(payload["samples"].as_array().unwrap().len(), 1);
-        let sample = &payload["samples"][0];
-        assert_eq!(sample["caption"], "melancholic underground trap");
-        assert_eq!(sample["lyrics"], "мой текст");
-        assert_eq!(sample["language"], "ru");
-        assert_eq!(sample["audio_path"], audio.join("voice.wav").canonicalize().unwrap().to_string_lossy().as_ref());
+        let samples = payload["samples"].as_array().unwrap();
+        assert_eq!(count, 2);
+        assert_eq!(samples.len(), 2);
+        assert_eq!(samples[0]["caption"], "melancholic underground trap");
+        assert_eq!(samples[0]["lyrics"], "мой текст");
+        assert_eq!(samples[0]["language"], "ru");
+        let expected_audio = audio.join("voice.wav").canonicalize().unwrap().to_string_lossy().into_owned();
+        assert_eq!(samples[0]["audio_path"].as_str(), Some(expected_audio.as_str()));
+        assert_eq!(samples[1]["caption"], "melancholic trap instrumental");
+        assert_eq!(samples[1]["lyrics"], "");
     }
 
     #[test]
