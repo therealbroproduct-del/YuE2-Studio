@@ -5282,7 +5282,7 @@ mod tests {
     }
 
     #[test]
-    fn the_score_cards_form_tools_reach_the_window_with_their_arguments_and_the_window_answers_each() {
+    fn legacy_score_cards_are_not_exposed_in_flash_mcp() {
         let window = include_str!("../../../app/components/CreatePanel.tsx");
         for (name, arguments) in [
             ("score_open_abc", json!({ "abc": "X:1\nK:C\nCDEF|" })),
@@ -5302,7 +5302,10 @@ mod tests {
         assert_eq!((abc.schema)()["required"], json!(["abc"]));
         let count = tools().iter().find(|tool| tool.name == "score_compose_another").unwrap();
         assert_eq!((count.schema)()["properties"]["count"]["maximum"], 9);
-        assert!(SKILL.contains("score_undo") && SKILL.contains("score_composition_release"));
+        for name in ["score_open_abc", "score_compose_another", "score_undo", "score_composition_release"] {
+            assert!(!visible_in_flash_studio(name), "{name} is not part of the Flash MCP surface");
+            assert!(!SKILL.contains(name), "{name} must not be documented as a Flash capability");
+        }
     }
 
     #[test]
