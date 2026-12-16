@@ -459,11 +459,11 @@ function AppContent() {
   const leftPanel = useResizablePanel('create', 420, Math.min(320, createMax), createMax, 'left', t('createMusic'), CREATE_MAX_SHARE);
   const rightPanel = useResizablePanel('details', 400, 320, 1200, 'right', t('songDetails'));
   const [nativeSetupReady, setNativeSetupReady] = useState(false);
-  const [musicEngine, setMusicEngine] = useState<MusicEngine>('acemusic-cpp');
+  const [musicEngine, setMusicEngine] = useState<MusicEngine>('hotstep');
   const [pairBadge, setPairBadge] = useState<import('./services/musicPair').PairBadge>();
   const [enteredOtherEditor, setEnteredOtherEditor] = useState(true);
   const chooseMusicEngine = (_engine: MusicEngine) => {
-    const engine: MusicEngine = 'acemusic-cpp';
+    const engine: MusicEngine = 'hotstep';
     setEnteredOtherEditor(true);
     setMusicEngine(engine);
     try { localStorage.setItem('studio.musicEngine', engine); } catch { /* Keep the session choice. */ }
