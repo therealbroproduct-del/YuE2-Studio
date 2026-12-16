@@ -24,6 +24,8 @@ pub(super) const ACEMUSIC: &str = "acemusic-cpp";
 /// Stable transport for engines shipped after this client. The adapter lives
 /// in a signed runtime package, not in a script supplied by the catalogue.
 pub(super) const BRIDGE: &str = "recipe-v1";
+/// The only generation profile exposed by the focused ACE Flash Studio build.
+pub(super) const FLASH_PROFILE_ID: &str = "hotstep-flash-bf16";
 
 pub(super) fn native_engine(engine: &str) -> Option<&'static str> {
     match engine {
@@ -656,10 +658,10 @@ impl Profile {
 }
 
 fn managed_engine(engine: &str) -> Result<&'static str, (StatusCode, Json<ApiError>)> {
-    if engine == audio_cpp_music::ENGINE {
-        Ok(audio_cpp_music::ENGINE)
+    if engine == hotstep_cover::ENGINE {
+        Ok(hotstep_cover::ENGINE)
     } else {
-        native_engine(engine).ok_or_else(|| api_error(StatusCode::NOT_FOUND, "Unknown music runtime.".into()))
+        Err(api_error(StatusCode::NOT_FOUND, "ACE Flash Studio only exposes the HOT-Step Flash profile.".into()))
     }
 }
 
@@ -674,19 +676,21 @@ fn source(engine: &str, model: &Value) -> Value {
 /// Keep discovery small: the MCP transport truncates long responses. A single
 /// profile, including all localized field definitions, is fetched separately.
 pub(super) async fn index(State(state): State<AppState>) -> Json<Value> {
+    let engine = hotstep_cover::ENGINE;
     let mut rows = Vec::new();
-    for engine in [hotstep_cover::ENGINE, audio_cpp_music::ENGINE, ACEMUSIC, BRIDGE] {
-        for p in profiles(&state, engine).await {
-            let r = &p["recipe"];
-            rows.push(json!({
-                "engine":engine, "engine_key":r["engine_key"], "engine_title":r["engine_title"],
-                "family":r["family"], "title":r["title"], "model":p["id"], "variant":r["variant"],
-                "music_source":source(engine, &p["id"]), "default_for_family":r["default_for_family"],
-                "ready":p["ready"], "installable":p["installable"], "missing_bytes":p["missing_bytes"],
-                "abc":r["abc"], "lyrics":r["lyrics"], "adapters":r["adapters"],
-                "catalogue_sequence":p["catalogue_sequence"]
-            }));
+    for p in profiles(&state, engine).await {
+        if p["id"] != FLASH_PROFILE_ID {
+            continue;
         }
+        let r = &p["recipe"];
+        rows.push(json!({
+            "engine":engine, "engine_key":r["engine_key"], "engine_title":r["engine_title"],
+            "family":r["family"], "title":r["title"], "model":p["id"], "variant":r["variant"],
+            "music_source":source(engine, &p["id"]), "default_for_family":r["default_for_family"],
+            "ready":p["ready"], "installable":p["installable"], "missing_bytes":p["missing_bytes"],
+            "abc":r["abc"], "lyrics":r["lyrics"], "adapters":r["adapters"],
+            "catalogue_sequence":p["catalogue_sequence"]
+        }));
     }
     Json(json!({"profiles":rows}))
 }
@@ -695,8 +699,11 @@ pub(super) async fn describe(
     State(state): State<AppState>, Path((engine, model)): Path<(String, String)>,
 ) -> Result<Json<Value>, (StatusCode, Json<ApiError>)> {
     let engine = managed_engine(&engine)?;
+    if model != FLASH_PROFILE_ID {
+        return Err(api_error(StatusCode::NOT_FOUND, "Unknown music profile.".into()));
+    }
     let mut item = profiles(&state, engine).await.into_iter()
-        .find(|profile| profile["id"] == model)
+        .find(|profile| profile["id"] == FLASH_PROFILE_ID)
         .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "Unknown music profile.".into()))?;
     item["music_source"] = source(engine, &item["id"]);
     Ok(Json(item))
@@ -705,7 +712,10 @@ pub(super) async fn describe(
 pub(super) async fn native_profiles(
     State(state): State<AppState>, Path(engine): Path<String>,
 ) -> Result<Json<Value>, (StatusCode, Json<ApiError>)> {
-    let profiles = profiles(&state, managed_engine(&engine)?).await;
+    let engine = managed_engine(&engine)?;
+    let profiles: Vec<Value> = profiles(&state, engine).await.into_iter()
+        .filter(|profile| profile["id"] == FLASH_PROFILE_ID)
+        .collect();
     Ok(Json(json!({"engine":engine,"engine_installed":profiles.iter().any(|p| p["runtime_installed"] == true),"profiles":profiles})))
 }
 
@@ -714,7 +724,11 @@ pub(super) async fn install_native(
     Path(engine): Path<String>,
     Json(body): Json<audio_cpp_music::InstallModel>,
 ) -> Result<Json<Value>, (StatusCode, Json<ApiError>)> {
-    find(managed_engine(&engine)?, &body.model)
+    let engine = managed_engine(&engine)?;
+    if body.model != FLASH_PROFILE_ID {
+        return Err(api_error(StatusCode::NOT_FOUND, "Unknown music profile.".into()));
+    }
+    find(engine, FLASH_PROFILE_ID)
         .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "Unknown music profile.".into()))?
         .install(&state).await
 }
@@ -724,7 +738,11 @@ pub(super) async fn cancel_native(
     Path(engine): Path<String>,
     Json(body): Json<audio_cpp_music::InstallModel>,
 ) -> Result<Json<Value>, (StatusCode, Json<ApiError>)> {
-    let profile = find(managed_engine(&engine)?, &body.model)
+    let engine = managed_engine(&engine)?;
+    if body.model != FLASH_PROFILE_ID {
+        return Err(api_error(StatusCode::NOT_FOUND, "Unknown music profile.".into()));
+    }
+    let profile = find(engine, FLASH_PROFILE_ID)
         .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "Unknown music profile.".into()))?;
     Ok(profile.cancel(&state).await)
 }
@@ -740,7 +758,10 @@ pub(super) async fn install_hotstep(
     State(state): State<AppState>,
     Path(model): Path<String>,
 ) -> Result<Json<Value>, (StatusCode, Json<ApiError>)> {
-    find(hotstep_cover::ENGINE, &model)
+    if model != FLASH_PROFILE_ID {
+        return Err(api_error(StatusCode::NOT_FOUND, "Unknown music profile.".into()));
+    }
+    find(hotstep_cover::ENGINE, FLASH_PROFILE_ID)
         .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "Unknown music profile.".into()))?
         .install(&state)
         .await

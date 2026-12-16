@@ -2250,6 +2250,7 @@ pub async fn serve_on_port(port: u16) -> anyhow::Result<()> {
         .route("/v1/training/hotstep-sa3", get(hotstep_sa3_training::status).post(hotstep_sa3_training::start))
         .route("/v1/training/hotstep-flash", post(training::flash::start))
         .route("/v1/training/hotstep-flash/install", post(install_flash_training))
+        .route("/v1/training/hotstep-flash/original/install", post(install_flash_original_training))
         .route("/v1/training/hotstep-sa3/install", post(hotstep_sa3_training::install))
         .route("/v1/training/hotstep-heartmula", get(hotstep_sa3_training::heartmula_status).post(hotstep_sa3_training::heartmula_start))
         .route("/v1/training/hotstep-heartmula/install", post(hotstep_sa3_training::heartmula_install))
@@ -4109,9 +4110,9 @@ struct HubQuery {
 }
 
 fn hub_family(family: Option<&str>) -> Result<&str, (StatusCode, Json<ApiError>)> {
-    match family.unwrap_or(PRIMARY_MUSIC_ENGINE_ID) {
-        name if adapters::hub_reader(name).is_some() => Ok(name),
-        _ => Err(api_error(StatusCode::BAD_REQUEST, "unknown adapter family".into())),
+    match family.unwrap_or("ace-music-v1-flash") {
+        "ace-music-v1-flash" => Ok("ace-music-v1-flash"),
+        _ => Err(api_error(StatusCode::BAD_REQUEST, "ACE Flash Studio only accepts ACE Music V1 Flash LoRA adapters.".into())),
     }
 }
 
@@ -4809,6 +4810,8 @@ async fn read_training(State(state): State<AppState>) -> Json<Value> {
         "pack": pack,
         "pack_ready": training.pack_ready() && !trainer_runtime_missing(&state),
         "flash_trainer_ready": !trainer_runtime_missing(&state) && training.flash_trainer().is_ok(),
+        "flash_original_supported": training.flash_original_supported(),
+        "flash_original_ready": training.flash_original_ready(),
         "flash_limits": training::flash::limits(),
         "trainer_weights_ready": training.weights_ready() && !trainer_cublas_missing(&state),
         "training_shared_weights_ready": training.shared_weights_ready() && !trainer_cublas_missing(&state),
@@ -5058,6 +5061,35 @@ async fn install_flash_training(State(state): State<AppState>) -> Result<Json<Va
         }
         if let Err(error) = state.training.flash_trainer() {
             state.training.downloader().fail_attempt(training::SCOPE, attempt, format!("Flash training tools: {error:#}"));
+            return;
+        }
+        finish_training_install(&state, training::SCOPE, false, false).await;
+    });
+    Ok(Json(serde_json::json!({ "started": true })))
+}
+
+async fn install_flash_original_training(State(state): State<AppState>) -> Result<Json<Value>, (StatusCode, Json<ApiError>)> {
+    if let Some(refusal) = trainer_card_refusal() {
+        return Err(api_error(StatusCode::CONFLICT, refusal));
+    }
+    if !state.training.flash_original_supported() {
+        return Err(api_error(
+            StatusCode::CONFLICT,
+            "Original-audio Flash preparation is not supported on this system.".into(),
+        ));
+    }
+    state.training.validate_pack_install().map_err(training_error)?;
+    let (attempt, transfer) = state.training.queue_flash_original_tools().map_err(training_error)?;
+    tokio::spawn(async move {
+        if !transfer.await {
+            return;
+        }
+        if !state.training.flash_original_ready() {
+            state.training.downloader().fail_attempt(
+                training::SCOPE,
+                attempt,
+                "Flash original-audio preparation did not pass its installation check".into(),
+            );
             return;
         }
         finish_training_install(&state, training::SCOPE, false, false).await;
@@ -7886,6 +7918,7 @@ async fn health(State(state): State<AppState>) -> Json<Value> {
     Json(serde_json::json!({
         "status": "ok",
         "runtime": "native",
+        "studio": "ace-flash-studio",
         "service_executable": executable,
         "engine_bundle_present": engine_available,
         "settings_error": state.settings_problem.as_deref(),
@@ -9172,13 +9205,13 @@ fn engine_bundle_root() -> PathBuf {
     env::var_os("YUE_ENGINE_ROOT")
         .map(PathBuf::from)
         .or_else(|| env::var_os("YUE_ENGINE_BIN").map(PathBuf::from).and_then(|path| path.parent().map(std::path::Path::to_path_buf)))
-        .or_else(|| std::env::current_exe().ok().and_then(|path| path.parent().map(|parent| parent.join("resources").join("yue2-cpp"))).map(|beside| {
+        .or_else(|| std::env::current_exe().ok().and_then(|path| path.parent().map(|parent| parent.join("resources").join("ace-flash-runtime"))).map(|beside| {
             // In a macOS app bundle the executable is Contents/MacOS/<name> and
             // bundled resources are in Contents/Resources.
-            let in_bundle = beside.ancestors().nth(3).map(|contents| contents.join("Resources").join("resources").join("yue2-cpp"));
+            let in_bundle = beside.ancestors().nth(3).map(|contents| contents.join("Resources").join("resources").join("ace-flash-runtime"));
             // A Linux package puts the executable in usr/bin and the resources
             // in usr/lib/<product name>, the AppImage under its own usr.
-            let in_package = beside.ancestors().nth(3).map(|usr| usr.join("lib").join("YuE2 Studio").join("resources").join("yue2-cpp"));
+            let in_package = beside.ancestors().nth(3).map(|usr| usr.join("lib").join("ACE Flash Studio").join("resources").join("ace-flash-runtime"));
             match (in_bundle, in_package) {
                 (Some(path), _) if cfg!(target_os = "macos") && path.is_dir() => path,
                 (_, Some(path)) if cfg!(target_os = "linux") && !beside.is_dir() && path.is_dir() => path,
@@ -15730,6 +15763,15 @@ fn music_destination(source: Option<&MusicSource>, config: &StudioConfiguration)
     }
 }
 
+/// This fork has one generation destination; keep the check at the server
+/// boundary so a stale UI or a direct API/MCP call cannot select another model.
+fn is_flash_music_destination(destination: &MusicDestination) -> bool {
+    matches!(destination,
+        MusicDestination::Native { engine, model }
+            if engine == hotstep_cover::ENGINE && model == music_recipes::FLASH_PROFILE_ID
+    )
+}
+
 /// Sends a request to the engine and keeps it; `attempt` counts the times it
 /// was started again after the studio closed on it.
 async fn submit_music_job(state: AppState, request: CreateMusicJobRequest, attempt: u32, retry_engine: Option<&str>) -> (StatusCode, Json<MusicJob>) {
@@ -15754,6 +15796,13 @@ const SIGNED_PACKAGES_GONE: &str = "Engine packages of YuE2 5.0.0 are no longer 
 
 async fn dispatch_music_job(state: AppState, mut request: CreateMusicJobRequest, attempt: u32, retry_engine: Option<&str>) -> (StatusCode, Json<MusicJob>) {
     let destination = music_destination(request.music_source.as_ref(), &*state.configuration.read().await);
+    if !is_flash_music_destination(&destination) {
+        return (StatusCode::BAD_REQUEST, Json(failed_request_job(
+            request,
+            "flash-only".into(),
+            "ACE Flash Studio accepts only ACE Music V1 Flash · HOT-Step · BF16.".to_string(),
+        )));
+    }
     if request.artist_reference.is_some() && !matches!(&destination, MusicDestination::Local(engine) if engine == PRIMARY_MUSIC_ENGINE_ID) {
         return (StatusCode::BAD_REQUEST, Json(failed_request_job(request, PRIMARY_MUSIC_ENGINE_ID.into(), "Experimental artist references require native YuE2.")));
     }
@@ -16018,6 +16067,14 @@ async fn submit_replay_job(state: AppState, request: ReplayMusicJobRequest, atte
             if attempt == 0 {
                 refuse_trashed(&song)?;
             }
+            if song.engine_id != hotstep_cover::ENGINE
+                || song.generation_settings["profile_id"] != music_recipes::FLASH_PROFILE_ID
+            {
+                return Err(api_error(
+                    StatusCode::BAD_REQUEST,
+                    "ACE Flash Studio can only re-render songs generated with ACE Music V1 Flash · HOT-Step · BF16.".into(),
+                ));
+            }
             if song.replay_request.as_ref().is_some_and(|value| value.get("signed_engine").is_some()) {
                 return Err(api_error(StatusCode::BAD_REQUEST, SIGNED_PACKAGES_GONE.into()));
             }
@@ -16047,8 +16104,11 @@ async fn submit_replay_job(state: AppState, request: ReplayMusicJobRequest, atte
             source_title = Some(song.title.clone());
             song.replay_request.ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "This track has no replay request: it was not generated by YuE2.".into()))?
         }
-        (None, Some(replay)) => replay.clone(),
-        (None, None) => return Err(api_error(StatusCode::BAD_REQUEST, "Provide song_id or replay_request.".into())),
+        (None, Some(_)) => return Err(api_error(
+            StatusCode::BAD_REQUEST,
+            "ACE Flash Studio re-rendering requires the library song_id of an ACE Flash BF16 track.".into(),
+        )),
+        (None, None) => return Err(api_error(StatusCode::BAD_REQUEST, "Provide song_id.".into())),
     };
     if request.song_id.is_none() {
         if selected_local_music_engine(&*state.configuration.read().await).as_deref() != Some(PRIMARY_MUSIC_ENGINE_ID) {
@@ -21926,6 +21986,27 @@ mod tests {
         assert_eq!(music_destination(Some(&source), &config), MusicDestination::OpenRouter(Some("provider/song".into())));
         config.selections.clear();
         assert_eq!(music_destination(None, &config), MusicDestination::Unconfigured);
+    }
+
+    #[test]
+    fn flash_studio_accepts_only_the_pinned_flash_profile() {
+        let flash = MusicDestination::Native {
+            engine: hotstep_cover::ENGINE.into(),
+            model: music_recipes::FLASH_PROFILE_ID.into(),
+        };
+        assert!(is_flash_music_destination(&flash));
+
+        for other in [
+            MusicDestination::Local(PRIMARY_MUSIC_ENGINE_ID.into()),
+            MusicDestination::AudioCpp("some-model".into()),
+            MusicDestination::Native { engine: "acestep-cpp".into(), model: "ace-step-1.5".into() },
+            MusicDestination::Native { engine: hotstep_cover::ENGINE.into(), model: "hotstep-yue2-q4-k-m".into() },
+            MusicDestination::Signed { engine: "old-engine".into(), model: "old-model".into(), generation: None, model_generation: None },
+            MusicDestination::OpenRouter(Some("provider/model".into())),
+            MusicDestination::Unconfigured,
+        ] {
+            assert!(!is_flash_music_destination(&other), "unexpectedly accepted {other:?}");
+        }
     }
 
     #[test]

@@ -79,9 +79,10 @@ interface SettingsModalProps {
   onClose: () => void;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
+  flashOnly?: boolean;
 }
 
-export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, target, onNavigate, onClose, theme, onToggleTheme }) => {
+export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, target, onNavigate, onClose, theme, onToggleTheme, flashOnly = false }) => {
   const { user, setDisplayName } = useAuth();
   const { t, language, setLanguage } = useI18n();
   const persistentFilters = usePersistentFilters();
@@ -89,7 +90,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, target, on
   useEffect(() => onImmersiveVisualizer(setImmersive), []);
   const [requested, focus] = target.split(':');
   // engines live in the models section now; their old addresses still lead there
-  const section = requested === 'engines' ? 'models' : requested;
+  const section = flashOnly && ['models', 'engines', 'engine'].includes(requested)
+    ? 'account' : requested === 'engines' ? 'models' : requested;
   const sectionText = engineCardText[language].sections;
   const [modelsVisited, setModelsVisited] = useState(false);
   const modelSelection = useRef<SetupSelection>(null);
@@ -134,8 +136,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, target, on
 
   const sections: Array<{ id: SectionId; label: string; hint: string; icon: React.ReactNode }> = [
     { id: 'account', label: t('account'), hint: t('accountSectionHint'), icon: <UserIcon size={16} /> },
-    { id: 'models', label: sectionText.models, hint: sectionText.modelsHint, icon: <Boxes size={16} /> },
-    { id: 'engine', label: sectionText.engine, hint: sectionText.engineHint, icon: <Gauge size={16} /> },
+    ...(!flashOnly ? [
+      { id: 'models' as const, label: sectionText.models, hint: sectionText.modelsHint, icon: <Boxes size={16} /> },
+      { id: 'engine' as const, label: sectionText.engine, hint: sectionText.engineHint, icon: <Gauge size={16} /> },
+    ] : []),
     { id: 'cloud', label: sectionText.cloud, hint: sectionText.cloudHint, icon: <Cloud size={16} /> },
     { id: 'agent', label: t('agentSection'), hint: t('agentSectionHint'), icon: <Plug size={16} /> },
     { id: 'covers', label: t('coversSection'), hint: t('coversSectionHint'), icon: <ImageIcon size={16} /> },
@@ -238,13 +242,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, target, on
             )}
 
             {section === 'covers' && <CoverTemplateSettings />}
-            {(section === 'models' || modelsVisited) && (
+            {!flashOnly && (section === 'models' || modelsVisited) && (
               <div className="mx-auto max-w-2xl" hidden={section !== 'models'}>
                 <SetupGate mode="settings" focus={focus} selectionRef={modelSelection}
                   renderSettings={parts => <EnginesAndUpdates ref={modelsPage} focus={section === 'models' && focus ? target : undefined} {...parts} />} />
               </div>
             )}
-            {section === 'engine' && <EngineSettings />}
+            {!flashOnly && section === 'engine' && <EngineSettings />}
             {section === 'cloud' && <ProviderSettings />}
             {section === 'agent' && <AgentPanel />}
             {section === 'privacy' && <div className="space-y-8"><HubSettings /><FileTagSettings /></div>}
@@ -303,7 +307,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, target, on
             {section === 'about' && (
               <div className="space-y-4 text-sm text-zinc-600 dark:text-zinc-400">
                 <div className="max-w-xl space-y-0.5">
-                  <p className={LINK_CHOICE_TITLE + " text-zinc-900 dark:text-white"}>Ultimate Music Studio · {t('version')} {__APP_VERSION__}</p>
+                  <p className={LINK_CHOICE_TITLE + " text-zinc-900 dark:text-white"}>ACE Flash Studio · {t('version')} {__APP_VERSION__}</p>
                   <p className="text-xs">{t('localAIMusicGenerator')}</p>
                   <div className="flex flex-wrap gap-2 pt-1">
                     <button type="button" onClick={() => setReporting(true)} className={ABOUT_LINK}><Bug size={14} aria-hidden="true" />{t('problemTitle')}</button>

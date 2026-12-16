@@ -387,26 +387,29 @@ describe('UpdatePlanView', () => {
   });
 });
 
-it('highlights only Models and engines in the sidebar while the update screen is shown', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ plan: { updated: [{ id: 'runtime' }], added: [], retired: [] } })));
-  vi.stubGlobal('__APP_VERSION__', '5.5.0');
+it('keeps only Create, Library and Flash LoRA in the sidebar while updates are shown', async () => {
   host = document.createElement('div');
   root = createRoot(host);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const props = { currentView: 'tools' as const, theme: 'light' as const, onNavigate: vi.fn(), onToggleTheme: vi.fn(),
-    onOpenEngines: vi.fn(), journalOpen: true, onToggleJournal: vi.fn() };
+  const props = {
+    currentView: 'create' as const,
+    theme: 'light' as const,
+    onNavigate: vi.fn(),
+    onToggleTheme: vi.fn(),
+  };
   const render = (updateShown: boolean) => act(async () => root.render(
     <QueryClientProvider client={client}><Sidebar {...props} updateShown={updateShown} /></QueryClientProvider>,
   ));
+  const navigation = () => [...host.querySelectorAll<HTMLButtonElement>('aside nav > button')].map(button => button.title);
+
   await render(false);
-  expect(host.querySelector('[aria-current="page"]')?.getAttribute('title')).toBe('studioTools');
-  const journal = host.querySelector('[title="journal"]')!;
-  expect(journal.className).toContain('bg-zinc-100 text-black');
+  expect(navigation()).toEqual(['create', 'library', 'adaptersNav']);
+  expect(host.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+
   await render(true);
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
-  const active = [...host.querySelectorAll('[aria-current="page"]')];
-  expect(active.map(item => item.getAttribute('title'))).toEqual(['Models and engines']);
-  expect(journal.className).not.toContain('bg-zinc-100 text-black');
-  expect(active[0].textContent).toContain('Models and engines');
-  expect(active[0].textContent).toContain('+1');
+  expect(navigation()).toEqual(['create', 'library', 'adaptersNav']);
+  expect(host.querySelectorAll('[aria-current="page"]')).toHaveLength(0);
+  expect(host.querySelector('aside nav button[title="studioTools"]')).toBeNull();
+  expect(host.querySelector('aside nav button[title="Models and engines"]')).toBeNull();
 });

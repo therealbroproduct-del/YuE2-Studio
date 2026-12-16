@@ -114,6 +114,7 @@ import Combobox from './kit/Combobox';
 import { WorkProgress } from './WorkProgress';
 import { audioCppMiniMax, isMusicEngine, isProfileMusicEngine, miniMaxOutputFormat, profileMusicEngines, nativeGenerationSettings, savedMusicProfile, useNativeMusicProfiles } from '../services/nativeMusicProfiles';
 import { groupRecipes, recipeKey, recipeCatalogue, managedRecipe, preferredRoute, preferredVariant, recipeParameters, reuseRecipeInputs, invalidFields, fieldLabel, type RecipeRoute } from '../services/musicRecipes';
+import { FLASH_PROFILE_ID, FLASH_PROFILE_LABEL, isFlashProfile } from '../services/flashModel';
 import { MusicRecipeControls, RecipeAttribution, RecipePicker, RecipePromptExamples, RecipeScorePicker } from './MusicRecipeControls';
 import { recipeText, useSavedScore } from '../i18n/musicRecipes';
 import { textEditorStrings } from '../i18n/textEditor';
@@ -150,6 +151,7 @@ interface CreatePanelProps {
   onCancelAll?: () => void;
   musicEngine?: MusicEngine;
   onMusicEngineChange?: (engine: MusicEngine) => void;
+  flashOnly?: boolean;
   onPairBadge?: (badge: import('../services/musicPair').PairBadge | undefined) => void;
   onOpenEngines?: (engine: MusicEngine | 'updates') => void;
   isGenerating: boolean;
@@ -622,7 +624,7 @@ function goToField(field?: string): boolean {
   return true;
 }
 
-export const CreatePanel: React.FC<CreatePanelProps> = ({ onGenerate, onCancelJob, onCancelAll, musicEngine = 'local', onMusicEngineChange, onPairBadge, onOpenEngines, isGenerating, generationPaused = false, activeJobCount = 0, queueBusy = isGenerating || activeJobCount > 0, queuedScoreComposition, initialData, request, playlists, onCreatePlaylist, playlistId, onChoosePlaylist }) => {
+export const CreatePanel: React.FC<CreatePanelProps> = ({ onGenerate, onCancelJob, onCancelAll, musicEngine = 'local', onMusicEngineChange, flashOnly = false, onPairBadge, onOpenEngines, isGenerating, generationPaused = false, activeJobCount = 0, queueBusy = isGenerating || activeJobCount > 0, queuedScoreComposition, initialData, request, playlists, onCreatePlaylist, playlistId, onChoosePlaylist }) => {
   const { t, language, songCount } = useI18n();
   const createLocale = createTextStrings[language];
   const cfgScaleLabel = language === 'en' ? t('cfgScale') : createLocale.createCfgScale;
@@ -678,6 +680,11 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({ onGenerate, onCancelJo
   const [mmPanes, setMmPanes] = useState(() => splitCaption(''));
   const aceOptions = aceEngine ? aceTaskOptions(aceTask) : undefined;
   const native = useNativeMusicProfiles(nativeEngine, Boolean(onMusicEngineChange));
+  useEffect(() => {
+    if (!flashOnly || nativeEngine !== 'hotstep') return;
+    const selected = native.hotstepProfiles.find(isFlashProfile);
+    if (selected && native.selectedId !== selected.id) native.select(selected.id, 'hotstep');
+  }, [flashOnly, nativeEngine, native.hotstepProfiles, native.selectedId, native.select]);
   const installedNativeAdapters = native.profile?.native_adapters ?? [];
   const selectedNativeAdapters = aceEngine ? aceAdapters : miniMaxEngine ? miniMaxAdapters : [];
   const enabledNativeAdapters = selectedNativeAdapters.filter(adapter => !adapter.disabled);
@@ -685,7 +692,18 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({ onGenerate, onCancelJo
     installedNativeAdapters.some(installed => installed.id === adapter.id && !installed.error));
   const audioCpp = nativeEngine === 'audio.cpp';
   const recipe = native.profile?.recipe;
-  const recipes = groupRecipes(native.audioProfiles, native.hotstepProfiles, native.acemusicProfiles, native.bridgeProfiles);
+  const flashHotStepProfiles = flashOnly ? native.hotstepProfiles.filter(isFlashProfile) : native.hotstepProfiles;
+  const recipes = groupRecipes(native.audioProfiles, flashHotStepProfiles, native.acemusicProfiles, native.bridgeProfiles);
+  if (flashOnly) {
+    for (const [key, family] of recipes) {
+      if (key !== 'recipe:ace_music') recipes.delete(key);
+      else {
+        family.routes = family.routes.filter(route => route.engine === 'hotstep');
+        for (const route of family.routes) route.profiles = route.profiles.filter(isFlashProfile);
+        family.routes = family.routes.filter(route => route.profiles.length > 0);
+      }
+    }
+  }
   const recipeFamily = recipe && recipes.get(recipeKey(recipe));
   const recipeRoute = recipeFamily?.routes.find(route => route.engine === nativeEngine && route.profiles.some(profile => profile.id === native.selectedId));
   const parameters = recipe && recipeParameters(recipe, native.settings.parameters);
@@ -827,7 +845,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({ onGenerate, onCancelJo
   useEffect(() => {
     try { localStorage.setItem(linkedMusicPreferences, JSON.stringify(linkedEngines)); } catch { /* Keep the choice in the session. */ }
   }, [linkedEngines]);
-  const modelChoice = recipeFamily ? recipeFamily.value : linkedFamily ? linkedFamily.id
+  const modelChoice = flashOnly ? 'recipe:ace_music' : recipeFamily ? recipeFamily.value : linkedFamily ? linkedFamily.id
     : audioCpp && native.selectedId ? `audio:${native.selectedId}`
     : nativeEngine === 'hotstep' && native.selectedId && native.hotstepProfiles.some(profile => profile.id === native.selectedId) ? `hotstep:${native.selectedId}`
     : cloud && selectedMusicModel ? `cloud:${selectedMusicModel.id}` : musicEngine;
@@ -850,7 +868,8 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({ onGenerate, onCancelJo
     if (pair.matching && pair.status?.stage === 'needs_install') pair.select();
   };
   const chooseRoute = (engine: MusicEngine) => {
-    onMusicEngineChange?.(engine);
+    if (flashOnly && native.selectedId !== FLASH_PROFILE_ID) native.select(FLASH_PROFILE_ID, 'hotstep');
+    onMusicEngineChange?.(flashOnly ? 'hotstep' : engine);
     pair.select();
     setError(null);
     setTakeChoiceOpen(false);
@@ -1620,7 +1639,10 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({ onGenerate, onCancelJo
   const variantCount = Math.min(planCount, variantLimit);
 
   const profileLabel = useMemo(() => setupLabel(t, language, setup), [setup, t, language]);
-  const modelOptions: { value: string; label: string; group: string; ready?: boolean; experimental?: boolean }[] = [
+  const modelOptions: { value: string; label: string; group: string; ready?: boolean; experimental?: boolean }[] = flashOnly
+    ? [{ value: 'recipe:ace_music', label: FLASH_PROFILE_LABEL, group: musicStrings.groupLocal,
+      ready: native.hotstepProfiles.find(isFlashProfile)?.ready }]
+    : [
     ...linkedMusicFamilies.map(family => {
       // a family that runs only on audio.cpp or HOT-Step is ready when one of its profiles is
       const profiled = family.pairs.every((pair: LinkedMusicPair) => 'profile' in pair && pair.profile);
@@ -1645,6 +1667,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({ onGenerate, onCancelJo
     ...(modelChoice.startsWith('cloud:') && !musicModels.some(model => `cloud:${model.id}` === modelChoice)
       ? [{ value: modelChoice, label: modelChoice.slice('cloud:'.length), group: musicStrings.groupCloud }] : []),
   ];
+
   const nativeUnloaded = Boolean(nativeEngine && pair.matching && pair.status?.manually_unloaded);
   const nativePrepared = Boolean(nativeEngine && !nativeUnloaded && ((pair.matching && pair.status?.stage === 'ready') || (pairSource && pairKey(pair.status?.active) === pairKey(pairSource))));
   const nativeOnDemand = nativeEngine === 'audio.cpp' || nativeEngine === 'hotstep' || managedRecipe(nativeEngine);
@@ -1701,10 +1724,10 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({ onGenerate, onCancelJo
         onChange={value => { const linked = linkedFamily.pairs.find(entry => entry.engine === value); if (linked) chooseLinkedPair(linked); }} />
       {speedProfile && <CreateSpeedReference profile={speedProfile} id={speedReferenceId} />}
     </div>}
-    <div className="flex flex-wrap items-center gap-3 border-t border-zinc-200 pt-2 dark:border-white/10">
-      {onOpenEngines && <button type="button" className="min-h-6 text-xs font-medium text-zinc-500 hover:text-pink-600 dark:text-zinc-400"
-        onClick={() => onOpenEngines(musicEngine)}>{enginePageStrings[language][0]} ↗</button>}
-    </div>
+    {!flashOnly && onOpenEngines && <div className="flex flex-wrap items-center gap-3 border-t border-zinc-200 pt-2 dark:border-white/10">
+      <button type="button" className="min-h-6 text-xs font-medium text-zinc-500 hover:text-pink-600 dark:text-zinc-400"
+        onClick={() => onOpenEngines(musicEngine)}>{enginePageStrings[language][0]} ↗</button>
+    </div>}
   </>;
 
   // A cover or a lyric timing finished: the library is read again for it.
@@ -3188,7 +3211,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({ onGenerate, onCancelJo
     const system: CreateBlock[] = [];
     const wait: CreateBlock[] = [];
     const field: CreateBlock[] = [];
-    const openEngines = onOpenEngines ? { label: `${enginePageStrings[language][0]} ↗`, run: () => onOpenEngines(musicEngine) } : undefined;
+    const openEngines = !flashOnly && onOpenEngines ? { label: `${enginePageStrings[language][0]} ↗`, run: () => onOpenEngines(musicEngine) } : undefined;
     const toModel = nativeCardNeeded ? { label: createText.toModel, run: () => goToField('model') } : openEngines;
     if (pair.blocked) {
       const stage = pair.status?.stage;
@@ -3574,7 +3597,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({ onGenerate, onCancelJo
     ? Math.min(100, Math.round(downloadJob.downloaded_bytes / downloadJob.total_bytes * 100)) : 0;
   const scoreEngineAction = enginePaused
     ? { label: engineControl.resume, run: () => void changeEnginePause(), disabled: engineAction }
-    : onOpenEngines ? { label: enginePageStrings[language][0], run: () => onOpenEngines(musicEngine) } : undefined;
+    : !flashOnly && onOpenEngines ? { label: enginePageStrings[language][0], run: () => onOpenEngines(musicEngine) } : undefined;
   const melodySourceVisible = !scoreFoldState[0] && !scoreDisabled && !compositionLocked && Boolean(melodySource);
   const scoreShowsCatalogueAlert = melodySourceVisible && !transcriberReady && !installingRecogniser;
   const catalogueAlert = modelCatalogueProblem && <ErrorNote compact
@@ -3964,18 +3987,27 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({ onGenerate, onCancelJo
               <p className="font-medium">{crossCover.title}</p>
               <p>{extra.coverHint}</p>
               {transcribing && <p role="status" className="text-pink-500">{tt('scoreListeningTrack').replace('{name}', () => crossCover.title)}</p>}
-              <div className="flex flex-wrap gap-2">
-                {[...recipes.values()].flatMap(family => family.routes.map(route => {
-                  const profiles = route.profiles.filter(profile => profile.recipe.abc);
-                  if (!profiles.length) return null;
-                  return <SecondaryButton key={family.value + route.key} disabled={queueBusy || Boolean(transcribing)}
-                    onClick={() => void prepareCrossCover({ ...route, profiles })}>{family.label} · {route.label}</SecondaryButton>;
-                }))}
-                <SecondaryButton disabled={queueBusy || Boolean(transcribing)} onClick={() => void prepareCrossCover('ace')}>ACE-Step</SecondaryButton>
-                <SecondaryButton disabled={queueBusy || Boolean(transcribing)} onClick={() => void prepareCrossCover('yue')}>YuE2</SecondaryButton>
-                <SecondaryButton disabled={queueBusy || Boolean(transcribing)} onClick={() => void prepareCrossCover('mula')}>MuLaCover</SecondaryButton>
-                <SecondaryButton onClick={() => { cancelCoverRead(); setCrossCover(null); }}>{t('cancel')}</SecondaryButton>
-              </div>
+              {flashOnly ? (
+                <>
+                  <p>{language === 'ru'
+                    ? 'В этой сборке доступна только ACE Music V1 Flash · HOT-Step · BF16. Перенос в другие модели отключён.'
+                    : 'This build only includes ACE Music V1 Flash · HOT-Step · BF16. Cross-model transfers are disabled.'}</p>
+                  <SecondaryButton onClick={() => { cancelCoverRead(); setCrossCover(null); }}>{t('cancel')}</SecondaryButton>
+                </>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {[...recipes.values()].flatMap(family => family.routes.map(route => {
+                    const profiles = route.profiles.filter(profile => profile.recipe.abc);
+                    if (!profiles.length) return null;
+                    return <SecondaryButton key={family.value + route.key} disabled={queueBusy || Boolean(transcribing)}
+                      onClick={() => void prepareCrossCover({ ...route, profiles })}>{family.label} · {route.label}</SecondaryButton>;
+                  }))}
+                  <SecondaryButton disabled={queueBusy || Boolean(transcribing)} onClick={() => void prepareCrossCover('ace')}>ACE-Step</SecondaryButton>
+                  <SecondaryButton disabled={queueBusy || Boolean(transcribing)} onClick={() => void prepareCrossCover('yue')}>YuE2</SecondaryButton>
+                  <SecondaryButton disabled={queueBusy || Boolean(transcribing)} onClick={() => void prepareCrossCover('mula')}>MuLaCover</SecondaryButton>
+                  <SecondaryButton onClick={() => { cancelCoverRead(); setCrossCover(null); }}>{t('cancel')}</SecondaryButton>
+                </div>
+              )}
             </div>
           </Card>}
           <div className="flex items-center justify-between gap-3">
@@ -4365,7 +4397,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({ onGenerate, onCancelJo
               <Switch checked={coverMelodyOnly} onChange={setCoverMelodyOnly} label={tt('coverMelodyOnly')} hint={tt('coverMelodyOnlyHint')} />
               {!transcriberReady && (
                 <div className="mt-3"><Notice text={tt('transcriberMissing')}
-                  action={onOpenEngines ? { label: `${enginePageStrings[language][0]} ↗`, run: () => onOpenEngines(musicEngine) } : undefined} /></div>
+                  action={!flashOnly && onOpenEngines ? { label: `${enginePageStrings[language][0]} ↗`, run: () => onOpenEngines(musicEngine) } : undefined} /></div>
               )}
               <input
                 ref={audioFile}
@@ -4774,13 +4806,13 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({ onGenerate, onCancelJo
 
           {scoreCard}
 
-          <AdapterPicker
+          {!flashOnly && <AdapterPicker
             value={adapters}
             onChange={setAdapters}
             onTrigger={applyTrigger}
             iconClass={ICON}
             frame={(title, icon, actions, body) => <Card title={title} icon={icon} actions={actions} fold="lora" foldedByDefault={!adapters.some(adapter => !adapter.disabled)}>{body}</Card>}
-          />
+          />}
 
           <Card
             title={t('quality')}

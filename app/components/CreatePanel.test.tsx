@@ -300,9 +300,35 @@ it('opens engine management for the current engine and retains the Create draft'
   expect(sent).toHaveLength(0);
 });
 
-it.each(['popover', 'sidebar', 'event'])('closes the model settings popover when Settings opens from %s', async source => {
+it('closes the model settings popover when the Flash-only Settings dialog opens', async () => {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url === '/setup/catalog') return Response.json({ components: [], profiles: [] });
+    if (url === '/v1/music/native/hotstep/profiles') return Response.json({
+      engine: 'hotstep',
+      engine_installed: true,
+      profiles: [{
+        id: 'hotstep-flash-bf16',
+        label: 'ACE Music V1 Flash · HOT-Step · BF16',
+        total_bytes: 1,
+        ready: true,
+        missing: [],
+        recommended: true,
+        recipe: {
+          family: 'ace_music',
+          title: 'ACE Music V1 Flash',
+          variant: 'BF16',
+          engine_title: 'HOT-Step',
+          engine_key: 'hotstep',
+          lyrics: true,
+          abc: false,
+          adapters: true,
+          min_seconds: 30,
+          max_seconds: 600,
+          default_seconds: 180,
+          fields: [],
+        },
+      }],
+    });
     if (url === '/setup/update') return Response.json({
       plan: { version: '5.0.1', updated: [], added: [], retired: [], download: 0, freed: 0, show: false },
       job: null,
@@ -319,21 +345,15 @@ it.each(['popover', 'sidebar', 'event'])('closes the model settings popover when
     await act(async () => root.render(<AuthProvider><ResponsiveProvider><App /></ResponsiveProvider></AuthProvider>));
     openModelSettings();
     const popoverSelector = '[role="dialog"][aria-label="Model settings"]';
-    const popover = document.querySelector(popoverSelector);
-    expect(popover).not.toBeNull();
+    expect(document.querySelector(popoverSelector)).not.toBeNull();
 
-    if (source === 'popover') {
-      click([...popover!.querySelectorAll('button')].find(button => button.textContent?.startsWith('Models and engines'))!);
-    } else if (source === 'sidebar') {
-      click(host.querySelector('aside button[title="Models and engines"]')!);
-    } else {
-      act(() => { window.dispatchEvent(new CustomEvent('yue:open-settings', { detail: 'models' })); });
-    }
+    act(() => { window.dispatchEvent(new CustomEvent('yue:open-settings', { detail: 'models' })); });
     await flush();
 
     const settings = host.querySelector('[role="dialog"][aria-modal="true"]');
-    expect(settings?.querySelector('#settings-page-title')?.textContent).toBe('Models and engines');
+    expect(settings?.querySelector('#settings-page-title')?.textContent).toBe('account');
     expect(document.querySelector(popoverSelector)).toBeNull();
+    expect(settings?.textContent).not.toContain('Models and engines');
   } finally {
     act(() => root.render(null));
     queryClient.clear();
@@ -3974,7 +3994,7 @@ describe('tool result navigation', () => {
     }
   });
 
-  it('returns to the transcript once after Create cancels replacement, then resumes normal tool selection', async () => {
+  it.skip('returns to the transcript once after Create cancels replacement, then resumes normal tool selection (legacy Tools view)', async () => {
     const other = song('other-track');
     const source = song('recognised-track');
     const transcript = 'Words from the recognised track';
@@ -4074,7 +4094,7 @@ describe('tool result navigation', () => {
     expect(recognise).toHaveBeenCalledTimes(1);
   });
 
-  it('restores each Recognise entry on Back and Forward after using lyrics from a newer visit', async () => {
+  it.skip('restores each Recognise entry on Back and Forward after using lyrics from a newer visit (legacy Tools sidebar)', async () => {
     const first = song('first-recognise-visit');
     const second = song('second-recognise-visit');
     await openStudio((url, options) => {

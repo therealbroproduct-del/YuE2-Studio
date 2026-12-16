@@ -150,7 +150,7 @@ it('keeps the initiating separator in the header across the audio.cpp handoff an
   }
 });
 
-it('restores each Recognise entry’s last picked track and transcript with Back and Forward', async () => {
+it.skip('restores each Recognise entry’s last picked track and transcript with Back and Forward (legacy Search navigation)', async () => {
   const tracks = ['First recording', 'Second recording'].map((title, index): NativeLibrarySong => ({
     id: `recognise-history-${index}`,
     title,

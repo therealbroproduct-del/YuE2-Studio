@@ -33,17 +33,9 @@ pub fn install(api: Router) {
 }
 
 /// The studio's name, as clients show it.
-pub(crate) const STUDIO: &str = "YuE2 Studio";
+pub(crate) const STUDIO: &str = "ACE Flash Studio";
 /// The skill an agent reads, served as a resource and a prompt.
-const SKILL: &str = concat!(
-    include_str!("../../../docs/mcp-skill.md"),
-    "\n## Check a score before Create\n\n",
-    "- `score_check` takes `abc` and says whether YuE2 will refuse it and whether the problem can be fixed.\n",
-    "- `score_fix` takes the same `abc` and the problem's `code` when it is fixable, and returns corrected ABC without changing the create form.\n",
-    "\n## The score card of the create form\n\n",
-    "- `score_open_abc` puts an ABC score into the form; `score_compose_another` adds `count` variants beside it; `score_undo` brings the replaced score back; `score_composition_release` lets go of a song's kept composition so the score can change.\n",
-    "- `create_form_get` shows the state under `score`: `can_undo`, `composition_kept`, `busy`, `variants`.\n",
-);
+const SKILL: &str = include_str!("../../../docs/mcp-skill.md");
 const SKILL_URI: &str = "studio://skill";
 const GUIDE_URI: &str = "studio://guide/";
 /// Answers longer than this are cut: a library of hundreds of songs is more
@@ -1140,8 +1132,7 @@ fn id_only(name: &str, what: &str) -> Value {
 }
 
 fn hub_family_schema() -> Value {
-    json!({"type": "string", "enum": crate::adapters::hub_families().into_keys().collect::<Vec<_>>(),
-        "default": crate::PRIMARY_MUSIC_ENGINE_ID})
+    json!({"type": "string", "const": "ace-music-v1-flash", "default": "ace-music-v1-flash"})
 }
 
 fn hub_family_query(args: &Value) -> Result<String, String> {
@@ -1154,19 +1145,16 @@ fn hub_family_query(args: &Value) -> Result<String, String> {
 
 fn music_recipe_schema() -> Value {
     object(json!({
-        "engine": { "type": "string", "enum": ["hotstep", "audio.cpp", "acemusic-cpp", "recipe-v1"] },
-        "model": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,128}$" }
+        "engine": { "type": "string", "const": "hotstep" },
+        "model": { "type": "string", "const": crate::music_recipes::FLASH_PROFILE_ID }
     }), &["engine", "model"])
 }
 
 fn music_recipe_call(args: &Value, method: Method) -> Result<Call, String> {
     let engine = text(args, "engine")?;
     let model = text(args, "model")?;
-    if !matches!(engine.as_str(), "hotstep" | "audio.cpp" | "acemusic-cpp" | "recipe-v1")
-        || model.is_empty() || model.len() > 128
-        || !model.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
-    {
-        return Err("Choose engine and model from music_recipe_list.".into());
+    if engine != "hotstep" || model != crate::music_recipes::FLASH_PROFILE_ID {
+        return Err("ACE Flash Studio only supports hotstep-flash-bf16.".into());
     }
     if method == Method::GET {
         get(format!("/v1/music/recipes/{engine}/profiles/{model}"))
@@ -1211,104 +1199,50 @@ fn rvc_runtime_route(args: &Value) -> String {
     }
 }
 
-fn song_create_schema(mut properties: Value) -> Value {
-    properties["minimax"] = json!({
-        "type": "object", "additionalProperties": false,
-        "description": "Optional sampling controls for native MiniMax Music3.",
-        "properties": {
-            "lm_cfg": { "type": "number", "minimum": 0 },
-            "lm_top_k": { "type": "integer", "minimum": 1, "maximum": i32::MAX },
-            "dit_cfg": { "type": "number", "minimum": 0 },
-            "adapters": {"type": "array", "items": {"type": "object", "additionalProperties": false,
-                "required": ["name", "lm_scale", "dit_scale"], "properties": {
-                    "name": {"type": "string"}, "lm_scale": {"type": "number"}, "dit_scale": {"type": "number"}
-                }}}
-        }
-    });
-    properties["backing_song_id"] = json!({"type":"string","description":"Instrumental library song to use unchanged as the backing. Requires native YuE2, a matching Chord bed in abc, lyrics, and a ready vocal separator. Returns a mixed WAV."});
-    properties["openrouter"] = json!({
-        "type": "object", "additionalProperties": false,
-        "description": "Optional music settings advertised by the selected OpenRouter model. Omit fields to use provider defaults.",
-        "properties": {
-            "seed": { "type": "integer" },
-            "temperature": { "type": "number", "minimum": 0, "maximum": 2 },
-            "top_p": { "type": "number", "minimum": 0, "maximum": 1 },
-            "max_tokens": { "type": "integer", "minimum": 1, "maximum": u32::MAX }
-        }
-    });
-    for stage in ["abc_sampling", "semantic_sampling"] {
-        let names: Vec<_> = crate::sampling_choices()[stage].as_object().unwrap().keys().collect();
-        let knobs = properties[stage].take();
-        properties[stage] = json!({"oneOf": [knobs, {"type": "string", "enum": names}]});
-    }
-    properties["rvc_after"] = json!({
-        "type": "object",
-        "description": "After successful generation, save a separate RVC take with this voice and backend. Use rvc_quick_list for progress.",
-        "properties": {
-            "voice_id": { "type": "string", "description": "An installed RVC voice ID" },
-            "backend": { "type": "string", "enum": ["auto", "vocal-fast-rs", "vocal-fast-metal", "burn-cuda", "audio.cpp"] },
-            "semitone_shift": { "type": "integer", "minimum": -24, "maximum": 24, "description": "Pitch of the new voice, in semitones" },
-            "retrieval_blend": { "type": "number", "minimum": 0, "maximum": 1, "description": "Closeness to the original voice through its retrieval index; 0 for a voice without one" }
+fn song_create_schema() -> Value {
+    object(json!({
+        "music_source": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "kind": { "const": "native" },
+                "engine": { "const": "hotstep" },
+                "model": { "const": crate::music_recipes::FLASH_PROFILE_ID }
+            },
+            "required": ["kind", "engine", "model"]
         },
-        "required": ["voice_id"]
-    });
-    properties["heartmula"] = json!({"type":"object","description":"Native HeartMuLa sampling and codec settings.","properties":{"temperature":{"type":"number"},"top_k":{"type":"integer"},"codec_duration_sec":{"type":"number"},"codec_guidance_scale":{"type":"number"}}});
-    properties["hotstep_heartmula"] = json!({"type":"object","description":"HOT-Step HeartMuLa 3B backed by native HeartCodec.","properties":{"adapter":{"type":"string"},"adapter_scale":{"type":"number","minimum":0,"maximum":2}}});
-    properties["hotstep_sa3"] = json!({"type":"object","description":"HOT-Step Stable Audio 3 Medium. Use an instrumental description as style.","properties":{"sampler":{"enum":["pingpong","euler"]},"adapter":{"type":"string","description":"Installed adapter name from hotstep_cover_profiles."},"adapter_scale":{"type":"number","minimum":0,"maximum":2}}});
-    properties["stable_audio"] = json!({"type":"object","description":"Native Stable Audio 3 controls. Send the music prompt as style and leave lyrics empty.","properties":{"negative_prompt":{"type":"string"},"sampler_mode":{"enum":["pingpong","euler"]},"apg_scale":{"type":"number"},"duration_padding_sec":{"type":"number","minimum":0}}});
-    properties["midasheng"] = json!({"type":"object","description":"MiDashengLM-Gen scene and sound layers.","properties":{"caption":{"type":"string"},"music":{"type":"string"},"speech_text":{"type":"string"},"speech_style":{"type":"string"},"effects":{"type":"string"},"environment":{"type":"string"}}});
-    properties["parameters"] = json!({"type":"object","description":"For ACE Music V1 Flash and other catalogue models, use music_recipe_list then music_recipe_get. Only send active recipe fields with their declared types and ranges. For classic HOT-Step YuE2 with lyrics_guidance=true and no saved semantic tokens, optional cfg_lyrics (0–20) separates lyrics from style CFG."});
-    properties["magenta"] = json!({
-        "type": "object", "description": "Magenta RealTime 2 instrumental style reference from the library.",
-        "properties": { "reference_song_id": { "type": "string", "minLength": 1 } },
-        "additionalProperties": false
-    });
-    properties["vevo2"] = json!({"type":"object","description":"Vevo2 singing references from the song library.","properties":{"voice_song_id":{"type":"string"},"melody_song_id":{"type":"string"}},"required":["voice_song_id"]});
-    properties["soulx"] = json!({
-        "type": "object", "description": "SoulX-Singer singing synthesis (soulx_singer) or voice conversion (soulx_singer_svc).",
-        "properties": {
-            "reference_song_id": {"type": "string", "description": "Library recording of the target singing voice."},
-            "source_song_id": {"type": "string", "description": "Library recording of the source vocals for conversion."},
-            "reference_metadata": {"type": "string", "description": "For synthesis, the aligned metadata JSON text for the reference singing.", "maxLength": 262144},
-            "target_metadata": {"type": "string", "description": "For synthesis, the aligned metadata JSON text for the output singing.", "maxLength": 262144},
-            "control": {"enum": ["score", "melody"], "description": "Default score uses notes. Melody requires 50 Hz F0 contours."}
+        "style": { "type": "string", "description": "A concise English description of genre, vocals, instruments, mood and production." },
+        "lyrics": { "type": "string", "description": "Lyrics with section tags such as [Verse 1] and [Chorus]." },
+        "instrumental_only": { "type": "boolean", "description": "Set true to generate an instrumental without a lead vocal." },
+        "title": { "type": "string" },
+        "duration_seconds": { "type": "number", "minimum": 1, "maximum": 600 },
+        "seed": { "type": "integer", "minimum": 0, "maximum": u32::MAX },
+        "lm_seed": { "type": "integer", "minimum": 0, "maximum": u32::MAX },
+        "steps": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "lm_batch_size": { "type": "integer", "minimum": 1 },
+        "synth_batch_size": { "type": "integer", "minimum": 1 },
+        "parameters": { "type": "object", "description": "Only send generation parameters declared by music_recipe_get for ACE Music V1 Flash · HOT-Step · BF16." },
+        "adapters": {
+            "type": "array",
+            "description": "Installed ACE Music V1 Flash LoRA adapters only.",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id"],
+                "properties": {
+                    "id": { "type": "string" },
+                    "scales": { "type": "object", "additionalProperties": { "type": "number" } }
+                }
+            }
         },
-        "required": ["reference_song_id"]
-    });
-    let mut schema = object(properties, &[]);
-    schema["anyOf"] = json!([
-        { "required": ["style"] },
-        {
-            "required": ["music_source", "soulx"],
-            "properties": { "music_source": { "required": ["kind", "model"], "properties": {
-                "kind": { "const": "audio_cpp" }, "model": { "enum": ["soulx_singer", "soulx_singer_svc"] }
-            } } }
-        },
-        {
-            "required": ["music_source", "midasheng"],
-            "properties": { "music_source": { "properties": {
-                "kind": { "const": "audio_cpp" }, "model": { "const": "midashenglm_gen" }
-            } } }
-        },
-        {
-            "required": ["music_source", "vevo2", "lyrics"],
-            "properties": { "music_source": { "properties": {
-                "kind": { "const": "audio_cpp" }, "model": { "const": "vevo2" }
-            } } }
-        }
-    ]);
-    schema["anyOf"].as_array_mut().expect("song_create anyOf").push(json!({
-        "required": ["music_source", "magenta"],
-        "properties": {
-            "music_source": { "properties": {
-                "kind": { "const": "audio_cpp" }, "model": { "const": "magenta_realtime_2" }
-            } },
-            "magenta": { "required": ["reference_song_id"] }
-        }
-    }));
-    schema
+        "output_format": { "type": "string", "enum": ["flac", "mp3", "wav32"] },
+        "mp3_bitrate": { "type": "integer", "enum": [128, 192, 256, 320] },
+        "fade_in": { "type": "number", "minimum": 0 },
+        "fade_out": { "type": "number", "minimum": 0 },
+        "playlist_id": { "type": "string" },
+        "cover_prompt": { "type": "string" }
+    }), &["music_source", "style"])
 }
-
 fn nothing() -> Value {
     json!({ "type": "object", "additionalProperties": false })
 }
@@ -1356,6 +1290,49 @@ fn dataset_file(path: &Path) -> bool {
 
 fn file_name(path: &Path) -> String {
     path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| "audio".into())
+}
+
+/// Keep MCP discovery and invocation aligned with this one-model product.
+fn visible_in_flash_studio(name: &str) -> bool {
+    if name.starts_with("models_") || name.starts_with("music_pair_")
+        || name.starts_with("native_music_") || name.starts_with("audio_cpp_")
+        || name.starts_with("ace_") || name.starts_with("minimax_")
+        || name.starts_with("controlfoley_") || name.starts_with("sound_effect_")
+        || name.starts_with("rvc_") || name.starts_with("score_")
+        || name.starts_with("mulacover_") || name.starts_with("vevo2_")
+    {
+        return false;
+    }
+    if name.starts_with("hotstep_") {
+        return matches!(name,
+            "hotstep_flash_training_install"
+                | "hotstep_flash_original_training_install"
+                | "hotstep_flash_training_start"
+        );
+    }
+    if name.starts_with("lora_") && !matches!(name,
+        "lora_search_hf" | "lora_hf_files" | "lora_install_hf"
+    ) {
+        return false;
+    }
+    if name == "song_job_score_again" {
+        return false;
+    }
+    if matches!(name,
+        "engine_hip_status" | "engine_hip_install" | "engine_hip_cancel"
+            | "engine_options_get" | "engine_options_set"
+            | "engine_fitted_cache_reset" | "engine_restart"
+            | "engine_pause" | "engine_resume"
+            | "dataset_prepare" | "dataset_prepare_train_after"
+            | "training_pack_cancel" | "training_pack_install"
+            | "training_own_base_reveal" | "training_own_base_cancel"
+            | "training_start" | "training_continue"
+            | "training_checkpoints_listen" | "training_checkpoint_install"
+            | "training_run_delete"
+    ) {
+        return false;
+    }
+    true
 }
 
 fn tools() -> &'static [Tool] {
@@ -1969,50 +1946,8 @@ fn tools() -> &'static [Tool] {
             // ---------------------------------------------------------------- songs
             Tool {
                 name: "song_create",
-                description: "Generate a song with YuE2, native ACE-Step or MiniMax, an installed audio.cpp music family, or an explicitly selected OpenRouter music model. YuE2 uses the ABC score. Native engines use their own profile and supported controls. style: one English sentence (language, genre, vocal, instruments, mood, production, 'N BPM'). lyrics: sections tagged [Verse 1], [Chorus], [Bridge]... one per line, blank line between sections; empty for an instrumental. abc: a score to sing (from score_compose or an edited one), else the model writes its own. cot: full (melody and chords), melody, or off. adapters: installed LoRA ids with strengths per slot (see lora_list). Returns a job; poll song_job_get until completed, the song then is in the library.",
-                schema: || song_create_schema(json!({
-                    "ace": { "type": "object", "description": "ACE-Step generation settings, including guidance_scale, think, source_song_id and reference_song_id." },
-                    "music_source": {
-                        "description": "Select local YuE2, a native profile, an audio.cpp model, an installed signed music adapter and its model, or an OpenRouter music model. OpenRouter submits a paid request to the selected model.",
-                        "oneOf": [
-                            { "type": "object", "properties": { "kind": { "const": "local" } }, "required": ["kind"] },
-                            { "type": "object", "properties": { "kind": { "const": "native" }, "engine": { "enum": ["acestep-cpp", "minimaxmusic-cpp"] }, "model": { "type": "string", "minLength": 1 } }, "required": ["kind", "engine", "model"] },
-                            { "type": "object", "properties": { "kind": { "const": "signed" }, "engine": { "type": "string", "minLength": 1 }, "model": { "type": "string", "minLength": 1 }, "generation": { "type": "string", "description": "Optional verified engine generation. Omit to use the active engine." }, "model_generation": { "type": "string", "description": "Optional verified model generation. Omit to use the active model." } }, "required": ["kind", "engine", "model"] },
-                            { "type": "object", "properties": { "kind": { "const": "audio_cpp" }, "model": { "type": "string", "minLength": 1 } }, "required": ["kind", "model"] },
-                            { "type": "object", "properties": { "kind": { "const": "openrouter" }, "model": { "type": "string", "minLength": 1 } }, "required": ["kind", "model"] }
-                        ]
-                    },
-                    "style": { "type": "string" },
-                    "lyrics": { "type": "string" },
-                    "title": { "type": "string" },
-                    "abc": { "type": "string" },
-                    "solver": { "type": "string", "enum": ["midpoint", "ab2"], "description": "acoustic ODE solver: midpoint is the reference; ab2 spends one network evaluation a step instead of two, about twice as fast at the same steps, and sounds the same" },
-                    "abc_continue": { "type": "boolean", "description": "abc is only the opening (a hummed or played seed, from score_transcribe or the MIDI editor): the model writes the rest of the song on from it in its key and meter, and the opening comes back as a hook" },
-                    "transpose": { "type": "integer", "minimum": -24, "maximum": 24, "description": "move a supplied abc score before singing; requires full or melody cot and no semantic_tokens" },
-                    "lyric_timing": { "type": "boolean", "description": "with a supplied abc score, each section's words wait until the score reaches it, so the voice keeps to the band; on unless false" },
-                    "vocals_only": { "type": "boolean", "description": "extract vocals after synthesis using the installed separator; output_format must be mp3 or wav32" },
-                    "fade_in": { "type": "number", "minimum": 0, "description": "seconds the studio fades the made song in over; 0 or absent leaves the start as sung" },
-                    "fade_out": { "type": "number", "minimum": 0, "description": "seconds the studio fades the made song out over at its end; 0 or absent leaves the end as sung" },
-                    "playlist_id": { "type": "string", "description": "a playlist (see playlist_list) the made songs are added to" },
-                    "cot": { "type": "string", "enum": ["full", "melody", "off"] },
-                    "duration_seconds": { "type": "number", "description": "In seconds. For local YuE2, this caps generation. For MiDashengLM-Gen, it sets the budget and the model can finish earlier. Omit it to use the checkpoint budget." },
-                    "seed": { "type": "integer" },
-                    "lm_seed": { "type": "integer" },
-                    "steps": { "type": "integer" },
-                    "cfg_scale": { "type": "number" },
-                    "companion_scale": { "type": "number", "minimum": 0, "maximum": 1, "description": "strength of the realaudio decoder adapter under the song; left out, 0 (the YuE2 checkpoint alone, as audio.cpp and ComfyUI render it), or 1 under a LoRA trained in the studio" },
-                    "lm_batch_size": { "type": "integer", "description": "compositions written from the request (1 by default)" },
-                    "synth_batch_size": { "type": "integer", "description": "performances rendered of each composition (1 by default)" },
-                    "semantic_tokens": { "type": "string", "description": "audio codes of a song already sung (library_song_get audio_codes): renders that take again" },
-                    "harmony": { "type": "object", "description": "chord variety and section order of the score the model plans (also after an abc opening with abc_continue; ignored with a whole abc score): strength 0-64 lowers chords heard among the recent changes (about 6-10 breaks a looping progression), identity root (C, Cmaj7, C/E one chord) or spelling, window 1-512 recent changes, hold_limit 0-64 symbols one root holds for free, outside_bonus 0-20 favours roots outside the key (root identity) while fewer than outside_limit 0-1 of the changes are outside, section_strength 0-64 keeps a section from opening like the one before, section_open 1-16 chords compared, follow_lyrics true holds the plan to the lyrics' sections in order", "properties": { "identity": { "type": "string", "enum": ["root", "spelling"] }, "strength": { "type": "number" }, "window": { "type": "integer" }, "hold_limit": { "type": "integer" }, "outside_bonus": { "type": "number" }, "outside_limit": { "type": "number" }, "section_strength": { "type": "number" }, "section_open": { "type": "integer" }, "follow_lyrics": { "type": "boolean" } } },
-                    "abc_sampling": { "type": "object", "description": "temperature, top_p, top_k, repetition_penalty, penalty_window, min_tokens, max_tokens", "properties": { "temperature": { "type": "number" }, "top_p": { "type": "number" }, "top_k": { "type": "integer" }, "repetition_penalty": { "type": "number" }, "penalty_window": { "type": "integer" }, "min_tokens": { "type": "integer" }, "max_tokens": { "type": "integer" } } },
-                    "semantic_sampling": { "type": "object", "description": "temperature, top_p, top_k, repetition_penalty, penalty_window, min_tokens, max_tokens", "properties": { "temperature": { "type": "number" }, "top_p": { "type": "number" }, "top_k": { "type": "integer" }, "repetition_penalty": { "type": "number" }, "penalty_window": { "type": "integer" }, "min_tokens": { "type": "integer" }, "max_tokens": { "type": "integer" } } },
-                    "mp3_bitrate": { "type": "integer" },
-                    "output_format": { "type": "string", "enum": ["flac", "mp3", "wav32"], "description": "how the song is kept: lossless FLAC, 32-bit WAV, or MP3 at mp3_bitrate" },
-                    "cover_prompt": { "type": "string", "description": "what the cover should show; it is drawn only when an image model is set up (settings_get, covers), else the song has no cover" },
-                    "cover_of": { "type": "string", "description": "Library original song ID. Required by MuLaCover, which reads the song audio directly. For YuE2 covers, pass the source of the ABC melody." },
-                    "adapters": { "type": "array", "items": { "type": "object", "properties": { "id": { "type": "string" }, "scales": { "type": "object", "description": "slot -> strength, e.g. {\"ar\": 1, \"nar\": 1}; left out, the LoRA's own strengths, else 1 on each slot it touches" } }, "required": ["id"] } }
-                })),
+                description: "Generate only with ACE Music V1 Flash · HOT-Step · BF16. Pass its exact music_source from music_recipe_get, a concise style description, optional lyrics and Flash LoRA adapters. Returns a job; use song_job_get until completed.",
+                schema: song_create_schema,
                 call: |args| post("/v1/music/jobs".into(), args.clone()),
             },
             Tool {
@@ -2582,19 +2517,19 @@ fn tools() -> &'static [Tool] {
             },
             Tool {
                 name: "lora_search_hf",
-                description: "Search Hugging Face for LoRA by family. Check the files with the same family before installation.",
+                description: "Search Hugging Face for adapters compatible with ACE Music V1 Flash · HOT-Step · BF16 only.",
                 schema: || object(json!({ "q": { "type": "string" }, "family": hub_family_schema() }), &[]),
                 call: |args| get(format!("/v1/adapters/hub?q={}{}", segment(args.get("q").and_then(Value::as_str).unwrap_or_default()), hub_family_query(args)?)),
             },
             Tool {
                 name: "lora_hf_files",
-                description: "The adapter files in one Hugging Face repository.",
+                description: "List only ACE Music V1 Flash-compatible adapter files in one Hugging Face repository.",
                 schema: || object(json!({ "repo": { "type": "string", "description": "owner/name" }, "family": hub_family_schema() }), &["repo"]),
                 call: |args| get(format!("/v1/adapters/hub/files?repo={}{}", segment(&text(args, "repo")?), hub_family_query(args)?)),
             },
             Tool {
                 name: "lora_install_hf",
-                description: "Download adapter files from a Hugging Face repository into the studio.",
+                description: "Download validated ACE Music V1 Flash LM or DiT LoRA files from Hugging Face.",
                 schema: || object(json!({ "repo": { "type": "string" }, "family": hub_family_schema(), "revision": { "type": "string", "description": "Commit SHA returned by the file listing" }, "paths": { "type": "array", "items": { "type": "string" } } }), &["repo", "paths"]),
                 call: |args| post("/v1/adapters/hub/install".into(), args.clone()),
             },
@@ -2726,25 +2661,25 @@ fn tools() -> &'static [Tool] {
             },
             Tool {
                 name: "music_recipe_list",
-                description: "List catalogue music profiles including ACE Music V1 Flash. Returns current engine, model, music_source, variant, family default and installation state.",
+                description: "List the single supported ACE Music V1 Flash · HOT-Step · BF16 generation profile and its installation state.",
                 schema: nothing,
                 call: |_| get("/v1/music/recipes".into()),
             },
             Tool {
                 name: "music_recipe_profiles",
-                description: "List full profiles, presets and the current installation state for one catalogue engine.",
-                schema: || object(json!({"engine":music_recipe_schema()["properties"]["engine"]}), &["engine"]),
+                description: "List the ACE Music V1 Flash · HOT-Step · BF16 profile and its installation state.",
+                schema: || object(json!({"engine":{"type":"string","const":"hotstep"}}), &["engine"]),
                 call: |args| {
                     let engine = text(args, "engine")?;
-                    if !matches!(engine.as_str(), "hotstep" | "audio.cpp" | "acemusic-cpp" | "recipe-v1") {
-                        return Err("Choose an engine from music_recipe_list.".into());
+                    if engine != "hotstep" {
+                        return Err("ACE Flash Studio only supports HOT-Step.".into());
                     }
-                    get(format!("/v1/music/recipes/{engine}/profiles"))
+                    get("/v1/music/recipes/hotstep/profiles".into())
                 },
             },
             Tool {
                 name: "music_recipe_get",
-                description: "Read one profile before song_create: prompt_guide, examples, presets, options, score input, adapter compatibility, duration range and download progress. Copy its exact music_source.",
+                description: "Read the single ACE Music V1 Flash · HOT-Step · BF16 profile before song_create: prompt guide, examples, presets, supported parameters, duration range, LM/DiT adapter slots and installation state. Copy its exact music_source. This profile does not support ABC score input.",
                 schema: music_recipe_schema,
                 call: |args| music_recipe_call(args, Method::GET),
             },
@@ -3770,13 +3705,19 @@ fn tools() -> &'static [Tool] {
             },
             Tool {
                 name: "hotstep_flash_training_install",
-                description: "Install HOT-Step Flash training tools and CUDA dependencies without the YuE2 base or separator. Check training_status and use training_pack_cancel to cancel.",
+                description: "Install the ACE Music V1 Flash training tools and required CUDA dependencies. This pack does not install or require the YuE2 base model or separator. Check training_status for readiness.",
                 schema: nothing,
                 call: |_| post("/v1/training/hotstep-flash/install".into(), json!({})),
             },
             Tool {
+                name: "hotstep_flash_original_training_install",
+                description: "Install the original-audio preparation tools for HOT-Step Flash. Only after explicit user approval. Check training_status for readiness.",
+                schema: nothing,
+                call: |_| post("/v1/training/hotstep-flash/original/install".into(), json!({})),
+            },
+            Tool {
                 name: "hotstep_flash_training_start",
-                description: "Train a Flash LM or DiT LoRA on new synthetic songs, not source recordings. Only after explicit user approval. Use a ready hotstep_cover_profiles entry with recipe.trainer=flash-lm-train. Monitor with training_status.",
+                description: "Train an ACE Music V1 Flash LM or DiT LoRA on newly generated synthetic songs, not original source recordings. Only after explicit user approval. Use the hotstep-flash-bf16 profile returned by music_recipe_get and choose target lm or dit. Monitor with training_status.",
                 schema: || object(json!({
                     "dataset_id":{"type":"string"}, "name":{"type":"string"},
                     "generate_from_prompts":{"type":"boolean","const":true},
@@ -4378,7 +4319,8 @@ pub async fn handle(headers: HeaderMap, body: axum::body::Bytes) -> Response {
             }
         }
         "tools/list" => {
-            let list: Vec<Value> = tools().iter().map(|tool| json!({ "name": tool.name, "title": tool_title(tool.name), "description": tool.description, "inputSchema": (tool.schema)(), "annotations": annotations(tool.name) })).collect();
+            let list: Vec<Value> = tools().iter().filter(|tool| visible_in_flash_studio(tool.name))
+                .map(|tool| json!({ "name": tool.name, "title": tool_title(tool.name), "description": tool.description, "inputSchema": (tool.schema)(), "annotations": annotations(tool.name) })).collect();
             rpc(id, cacheable(json!({ "tools": list })))
         }
         "tools/call" => {
@@ -4386,7 +4328,7 @@ pub async fn handle(headers: HeaderMap, body: axum::body::Bytes) -> Response {
             seen(name);
             let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
             let answer = |text: String, error: bool| tool_result(id.clone(), text, None, error);
-            let Some(tool) = tools().iter().find(|tool| tool.name == name) else {
+            let Some(tool) = tools().iter().find(|tool| tool.name == name && visible_in_flash_studio(tool.name)) else {
                 return rpc_error(id, -32602, format!("Unknown tool: {name}; tools/list names them all."));
             };
             // a tool may read a file or walk a folder before its call: off the runtime
@@ -4515,11 +4457,56 @@ fn moment(text: &str, end: bool) -> Result<i64, String> {
 }
 
 /// What an agent is told when it connects.
-const INSTRUCTIONS: &str = "You drive YuE2 Studio on this computer. Every tool runs the same code as a button of the studio, the user sees what you do in its window, and every change a tool makes - all but the window's own controls - is written into its Activity journal. Start with studio_status. Long work (songs, stems, karaoke, dataset preparation, training) is a job: start it, then studio_wait instead of polling. The graphics card runs one heavy job at a time; while a LoRA trains no song is made. Look ids up instead of guessing them: library_songs_list, training_status, dataset_get, lora_list, models_status. Before writing for the model yourself read writing_guide and writing_examples. When the user has made you the studio's writing assistant, answer its requests: assistant_requests_wait, then assistant_request_answer. The whole guide is the resource studio://skill (prompt 'studio').";
+const INSTRUCTIONS: &str = "You drive ACE Flash Studio on this computer. Music generation uses only ACE Music V1 Flash · HOT-Step · BF16. Read music_recipe_list and music_recipe_get before song_create; use the exact music_source and compatible ACE Music V1 Flash LoRA adapters. The user sees the work in the studio window, and changes made by tools are written into its Activity journal. Start with studio_status. Long work (songs, dataset preparation and Flash LoRA training) is a job: start it, then use studio_wait instead of polling. The graphics card runs one heavy job at a time; while a LoRA trains no song is made. Look ids up instead of guessing: library_songs_list, training_status and dataset_get. Before writing lyrics or a style prompt read writing_guide and writing_examples. When the user has made you the studio's writing assistant, answer its requests: assistant_requests_wait, then assistant_request_answer. The whole guide is the resource studio://skill (prompt 'studio').";
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn flash_studio_mcp_hides_other_generation_engines() {
+        for allowed in [
+            "song_create",
+            "music_recipe_list",
+            "music_recipe_get",
+            "lora_search_hf",
+            "lora_hf_files",
+            "lora_install_hf",
+            "hotstep_flash_training_install",
+            "hotstep_flash_original_training_install",
+            "hotstep_flash_training_start",
+            "training_status",
+            "training_cancel",
+        ] {
+            assert!(visible_in_flash_studio(allowed), "{allowed} should be visible");
+        }
+        for hidden in [
+            "models_catalog",
+            "models_select",
+            "music_pair_select",
+            "ace_music_profiles",
+            "minimax_music_profiles",
+            "audio_cpp_music_models",
+            "hotstep_sa3_training_start",
+            "hotstep_heartmula_install",
+            "rvc_training_start",
+            "training_start",
+            "lora_list",
+            "lora_install_catalog",
+            "song_job_score_again",
+            "rvc_preview",
+            "rvc_native_runtime_status",
+            "score_compose",
+            "mulacover_runtime_install",
+            "vevo2_model_directory_set",
+        ] {
+            assert!(!visible_in_flash_studio(hidden), "{hidden} should be hidden");
+        }
+        let schema = song_create_schema();
+        assert_eq!(schema["properties"]["music_source"]["properties"]["kind"]["const"], "native");
+        assert_eq!(schema["properties"]["music_source"]["properties"]["engine"]["const"], "hotstep");
+        assert_eq!(schema["properties"]["music_source"]["properties"]["model"]["const"], crate::music_recipes::FLASH_PROFILE_ID);
+    }
 
     #[tokio::test]
     async fn library_rating_and_converter_install_cancel_tools_write_the_journal() {
@@ -4535,23 +4522,12 @@ mod tests {
         library.set_song_liked_at(&without_rating.id, true, Some("100")).unwrap().unwrap();
         library.set_song_rating(&low.id, Some(3)).unwrap().unwrap();
         library.set_song_rating(&unrelated.id, Some(5)).unwrap().unwrap();
-        let rvc_installer = std::sync::Arc::new(crate::rvc_apply::Installer::default());
-        let rvc_cancel = {
-            let installer = rvc_installer.clone();
-            let downloader = std::sync::Arc::new(crate::downloads::Downloader::new(folder.path().join("models")));
-            move || {
-                let installer = installer.clone();
-                let downloader = downloader.clone();
-                async move { installer.cancel(&downloader).await }
-            }
-        };
         let app = Router::new()
             .route("/v1/library/songs", axum::routing::get(crate::library_songs))
             .route("/v1/library/songs/{id}", axum::routing::get(crate::library_song))
             .route("/v1/library/songs/{id}/rating", axum::routing::put(crate::set_library_song_rating))
             .route("/v1/library/songs/{id}/liked", axum::routing::put(crate::set_library_song_liked))
             .route("/v1/library/liked", axum::routing::get(crate::library_liked))
-            .route("/v1/rvc/apply/setup", axum::routing::delete(rvc_cancel))
             .route("/v1/seed-vc/install", axum::routing::delete(crate::seed_vc::cancel_install))
             .route("/v1/journal", axum::routing::post(crate::write_journal))
             .with_state(library.clone());
@@ -4663,19 +4639,13 @@ mod tests {
             }), "{tool}");
         };
         for (tool, path) in [
-            ("rvc_apply_install_cancel", "/v1/rvc/apply/setup"),
             ("seed_vc_install_cancel", "/v1/seed-vc/install"),
         ] {
-            let rvc_installer = &rvc_installer;
             let set_installing = |installing: bool| async move {
-                if tool == "rvc_apply_install_cancel" {
-                    rvc_installer.set_mock_install(installing).await;
-                } else {
-                    let attempt = installing.then(|| {
-                        (crate::seed_vc::Converter::SeedVc, tokio::sync::watch::channel(false).0)
-                    });
-                    crate::seed_vc::set_mock_install(attempt).await;
-                }
+                let attempt = installing.then(|| {
+                    (crate::seed_vc::Converter::SeedVc, tokio::sync::watch::channel(false).0)
+                });
+                crate::seed_vc::set_mock_install(attempt).await;
             };
             let before = library.journal(10).unwrap().len();
             check_cancel(tool, false, false).await;
@@ -4789,26 +4759,44 @@ mod tests {
     }
 
     #[test]
-    fn every_tool_is_in_the_skill() {
-        let missing: Vec<&str> = tools().iter().map(|tool| tool.name).filter(|name| !SKILL.contains(&format!("`{name}`"))).collect();
-        assert!(missing.is_empty(), "docs/mcp-skill.md does not name {missing:?}");
+    fn flash_core_tools_are_documented_in_the_skill() {
+        let required = [
+            "studio_status", "studio_wait",
+            "music_recipe_list", "music_recipe_profiles", "music_recipe_get",
+            "music_recipe_install", "music_recipe_install_cancel",
+            "song_create", "song_job_get", "song_jobs_list", "song_job_cancel",
+            "lora_search_hf", "lora_hf_files", "lora_install_hf",
+            "hotstep_flash_training_install", "hotstep_flash_original_training_install",
+            "hotstep_flash_training_start", "training_status", "training_cancel",
+            "dataset_create", "dataset_add_folder", "dataset_add_library_songs",
+            "dataset_get", "dataset_update", "dataset_song_update", "dataset_song_files",
+            "library_songs_list", "library_song_get", "library_import_audio",
+            "playlist_list", "playlist_create",
+        ];
+        for name in required {
+            assert!(visible_in_flash_studio(name), "{name} must be exposed in ACE Flash Studio");
+            assert!(SKILL.contains(&format!("`{name}`")), "docs/mcp-skill.md does not document {name}");
+        }
     }
 
     #[test]
-    fn hub_family_is_explicit_on_both_queries_and_defaults_to_yue2() {
+    fn hub_family_is_locked_to_flash_on_both_queries() {
         for name in ["lora_search_hf", "lora_hf_files"] {
             let tool = tools().iter().find(|t| t.name == name).unwrap();
             let mut input = json!({"repo":"owner/model", "q":"demo"});
-            let old = (tool.call)(&input).unwrap().path;
-            assert!(!old.contains("family="));
-            for family in ["yue2-cpp", "acestep-cpp", "minimaxmusic-cpp", "ace-music-v1-flash"] {
+            let base = (tool.call)(&input).unwrap().path;
+            assert!(!base.contains("family="));
+            input["family"] = json!("ace-music-v1-flash");
+            assert_eq!(
+                (tool.call)(&input).unwrap().path,
+                format!("{base}&family=ace-music-v1-flash")
+            );
+            for family in ["yue2-cpp", "acestep-cpp", "minimaxmusic-cpp", "unknown"] {
                 input["family"] = json!(family);
-                assert_eq!((tool.call)(&input).unwrap().path, format!("{old}&family={family}"));
+                assert!((tool.call)(&input).is_err(), "non-Flash family {family} was accepted by {name}");
             }
-            input["family"] = json!("unknown");
-            assert!((tool.call)(&input).is_err());
         }
-        assert_eq!(crate::hub_family(None).ok(), Some("yue2-cpp"));
+        assert_eq!(crate::hub_family(None).ok(), Some("ace-music-v1-flash"));
     }
 
     #[test]
@@ -5022,6 +5010,8 @@ mod tests {
             "vst_scan",
             "openrouter_catalog_refresh",
             "components_refresh",
+            // installs Flash's optional original-audio preparation assets; no user content changes
+            "hotstep_flash_original_training_install",
             "assistant_start",
             "assistant_stop",
             "diagnostics_report",
@@ -5196,6 +5186,9 @@ mod tests {
                 other => other.as_str().unwrap_or("string").to_string(),
             };
             match (kind.as_str(), name) {
+                (_, "engine") if tool.name == "music_recipe_profiles" || tool.name.starts_with("music_recipe_") => json!("hotstep"),
+                (_, "model") if tool.name.starts_with("music_recipe_") => json!(crate::music_recipes::FLASH_PROFILE_ID),
+                (_, "family") if matches!(tool.name, "lora_search_hf" | "lora_hf_files" | "lora_install_hf") => json!("ace-music-v1-flash"),
                 ("integer", _) => json!(1),
                 ("number", _) => json!(1.5),
                 ("boolean", _) => json!(true),
@@ -5289,7 +5282,7 @@ mod tests {
     }
 
     #[test]
-    fn the_score_cards_form_tools_reach_the_window_with_their_arguments_and_the_window_answers_each() {
+    fn legacy_score_cards_are_not_exposed_in_flash_mcp() {
         let window = include_str!("../../../app/components/CreatePanel.tsx");
         for (name, arguments) in [
             ("score_open_abc", json!({ "abc": "X:1\nK:C\nCDEF|" })),
@@ -5309,7 +5302,10 @@ mod tests {
         assert_eq!((abc.schema)()["required"], json!(["abc"]));
         let count = tools().iter().find(|tool| tool.name == "score_compose_another").unwrap();
         assert_eq!((count.schema)()["properties"]["count"]["maximum"], 9);
-        assert!(SKILL.contains("score_undo") && SKILL.contains("score_composition_release"));
+        for name in ["score_open_abc", "score_compose_another", "score_undo", "score_composition_release"] {
+            assert!(!visible_in_flash_studio(name), "{name} is not part of the Flash MCP surface");
+            assert!(!SKILL.contains(name), "{name} must not be documented as a Flash capability");
+        }
     }
 
     #[test]
@@ -5436,7 +5432,10 @@ mod tests {
         let skill = reply(json!({ "jsonrpc": "2.0", "id": 5, "method": "prompts/get", "params": { "name": "studio" } })).await;
         assert!(skill["result"]["messages"][0]["content"]["text"].as_str().unwrap().contains("MCP"));
         let list = reply(json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" })).await;
-        assert_eq!(list["result"]["tools"].as_array().unwrap().len(), tools().len());
+        let listed = list["result"]["tools"].as_array().unwrap();
+        assert_eq!(listed.len(), tools().iter().filter(|tool| visible_in_flash_studio(tool.name)).count());
+        assert!(!listed.iter().any(|tool| tool["name"] == "models_catalog"));
+        assert!(!listed.iter().any(|tool| tool["name"] == "music_pair_select"));
         let unknown = reply(json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "nope" } })).await;
         assert_eq!(unknown["error"]["code"], -32602);
     }

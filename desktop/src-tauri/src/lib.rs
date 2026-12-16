@@ -1,11 +1,10 @@
-//! Desktop shell for YuE2 Studio.
+//! Desktop shell for ACE Flash Studio.
 //!
-//! The whole studio is this one executable: the window, and the native service
-//! hosted inside it. The service in turn supervises the `yue2.cpp`
-//! engine, so there is exactly one owner of that process and no launcher
-//! script in the release layout. If a compatible service is already listening
-//! on loopback — a developer running it separately — the shell uses it instead
-//! of starting a second one.
+//! The whole studio is this one executable: the window and the native service
+//! hosted inside it. The service owns the Flash generation and training APIs,
+//! so there is no separate launcher or engine process required by the shell.
+//! If a compatible ACE Flash Studio service is already listening on loopback,
+//! the shell reuses it instead of starting a second one.
 
 #[cfg(windows)]
 mod process_audio;
@@ -21,8 +20,8 @@ mod song_notifications;
 
 const STUDIO_PORT_VARIABLE: &str = "YUE_STUDIO_PORT";
 static STUDIO_PORT: std::sync::OnceLock<u16> = std::sync::OnceLock::new();
-const RELEASES_URL: &str = "https://github.com/timoncool/YuE2-Studio/releases/latest";
-const STUDIO_DATA_DIRECTORY: &str = "YuE2 Studio";
+const RELEASES_URL: &str = "https://github.com/therealbroproduct-del/YuE2-Studio/releases/latest";
+const STUDIO_DATA_DIRECTORY: &str = "ACE Flash Studio";
 
 fn configured_studio_port(value: Option<&str>) -> u16 {
     // Port 0 would bind a random port, not the one the clients were told to use.
@@ -98,17 +97,17 @@ fn profile_data_directory() -> PathBuf {
     #[cfg(all(not(windows), not(target_os = "macos")))]
     {
         if let Some(root) = std::env::var_os("XDG_DATA_HOME") {
-            return PathBuf::from(root).join("yue2-studio");
+            return PathBuf::from(root).join("ace-flash-studio");
         }
         if let Some(home) = std::env::var_os("HOME") {
             return PathBuf::from(home)
                 .join(".local")
                 .join("share")
-                .join("yue2-studio");
+                .join("ace-flash-studio");
         }
     }
 
-    std::env::temp_dir().join("yue2-studio")
+    std::env::temp_dir().join("ace-flash-studio")
 }
 
 /// A portable copy, or an installation into a folder it can write to: then the
@@ -203,30 +202,32 @@ fn configure_studio_runtime_paths() {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ServiceReadiness {
     NotListening,
-    YuE2,
+    Studio,
     UnknownListener,
 }
 
 fn service_readiness(port: u16) -> ServiceReadiness {
     match service_call_at(port, "GET", "/health", Duration::from_secs(1)) {
-        Ok((200, body)) if is_yue2_health(&body) => ServiceReadiness::YuE2,
+        Ok((200, body)) if is_flash_studio_health(&body) => ServiceReadiness::Studio,
         Err(false) => ServiceReadiness::NotListening,
         _ => ServiceReadiness::UnknownListener,
     }
 }
 
-fn is_yue2_health(body: &str) -> bool {
+fn is_flash_studio_health(body: &str) -> bool {
     serde_json::from_str::<serde_json::Value>(body).is_ok_and(|health|
-        health["status"] == "ok" && health["runtime"] == "native" && health["music_engine"]["id"] == "yue2-cpp"
+        health["status"] == "ok"
+            && health["runtime"] == "native"
+            && health["studio"] == "ace-flash-studio"
     )
 }
 
 fn service_is_ready() -> bool {
-    service_readiness(studio_port()) == ServiceReadiness::YuE2
+    service_readiness(studio_port()) == ServiceReadiness::Studio
 }
 
 fn occupied_service_port(port: u16) -> String {
-    format!("Ultimate Music Studio could not use 127.0.0.1:{port}. A process is listening there but is not responding as Ultimate Music Studio. Close the application using that port, or set {STUDIO_PORT_VARIABLE} to a free port before reopening Ultimate Music Studio.")
+    format!("ACE Flash Studio could not use 127.0.0.1:{port}. A process is listening there but is not responding as ACE Flash Studio. Close the application using that port, or set {STUDIO_PORT_VARIABLE} to a free port before reopening ACE Flash Studio.")
 }
 
 fn wait_until_ready(timeout: Duration) -> bool {
@@ -310,7 +311,7 @@ impl StartupWait {
 fn start_service() -> Result<(), String> {
     let port = studio_port();
     match service_readiness(port) {
-        ServiceReadiness::YuE2 => return Ok(()),
+        ServiceReadiness::Studio => return Ok(()),
         ServiceReadiness::UnknownListener => return Err(occupied_service_port(port)),
         ServiceReadiness::NotListening => {}
     }
@@ -335,7 +336,7 @@ fn start_service() -> Result<(), String> {
                     }
                     Err(error) => {
                         music_server::studio_log!("studio service stopped: {error:#}");
-                        return Err(format!("The Ultimate Music Studio service could not run on 127.0.0.1:{port}: {error:#}. If this port is blocked or reserved, choose a free one with {STUDIO_PORT_VARIABLE}."));
+                        return Err(format!("The ACE Flash Studio service could not run on 127.0.0.1:{port}: {error:#}. If this port is blocked or reserved, choose a free one with {STUDIO_PORT_VARIABLE}."));
                     }
                 }
             }
@@ -349,10 +350,10 @@ fn start_service() -> Result<(), String> {
             StartupPoll::Ready => return Ok(()),
             StartupPoll::WorkerStopped => return match worker.join() {
                 Ok(Err(error)) => Err(error),
-                Ok(Ok(())) => Err("The Ultimate Music Studio service stopped during startup.".into()),
-                Err(_) => Err("The Ultimate Music Studio service thread panicked during startup.".into()),
+                Ok(Ok(())) => Err("The ACE Flash Studio service stopped during startup.".into()),
+                Err(_) => Err("The ACE Flash Studio service thread panicked during startup.".into()),
             },
-            StartupPoll::TimedOut => return Err(format!("The Ultimate Music Studio service has not answered on 127.0.0.1:{port} within 30 seconds.")),
+            StartupPoll::TimedOut => return Err(format!("The ACE Flash Studio service has not answered on 127.0.0.1:{port} within 30 seconds.")),
             StartupPoll::Wait => std::thread::sleep(Duration::from_millis(120)),
         }
     }
@@ -367,9 +368,9 @@ async fn restart_offline_studio(app: tauri::AppHandle, startup: tauri::State<'_,
     let ready = tauri::async_runtime::spawn_blocking(move || service_readiness(port)).await
         .map_err(|error| error.to_string())?;
     match ready {
-        ServiceReadiness::YuE2 if startup.connected => Ok(()),
+        ServiceReadiness::Studio if startup.connected => Ok(()),
         ServiceReadiness::UnknownListener => Err(occupied_service_port(port)),
-        ServiceReadiness::YuE2 | ServiceReadiness::NotListening => {
+        ServiceReadiness::Studio | ServiceReadiness::NotListening => {
             app.request_restart();
             Ok(())
         }
@@ -381,7 +382,7 @@ async fn restart_offline_studio(app: tauri::AppHandle, startup: tauri::State<'_,
 fn service_call(method: &str, path: &str, wait: Duration) -> Result<String, bool> {
     let port = studio_port();
     match service_readiness(port) {
-        ServiceReadiness::YuE2 => service_call_at(port, method, path, wait).map(|(_, body)| body),
+        ServiceReadiness::Studio => service_call_at(port, method, path, wait).map(|(_, body)| body),
         ServiceReadiness::NotListening => Err(false),
         ServiceReadiness::UnknownListener => Err(true),
     }
@@ -840,7 +841,7 @@ fn tray_menu(app: &tauri::AppHandle) -> Result<tauri::menu::Menu<tauri::Wry>, St
     use tauri::menu::{Menu, MenuItem};
     use tauri::Manager;
     let failed = |error: tauri::Error| error.to_string();
-    let open = MenuItem::with_id(app, TRAY_OPEN, "Open Ultimate Music Studio", true, None::<&str>).map_err(failed)?;
+    let open = MenuItem::with_id(app, TRAY_OPEN, "Open ACE Flash Studio", true, None::<&str>).map_err(failed)?;
     let quit = MenuItem::with_id(app, TRAY_QUIT, "Quit", true, None::<&str>).map_err(failed)?;
     if !runtime_player_enabled() {
         return Menu::with_items(app, &[&open, &quit]).map_err(failed);
@@ -863,9 +864,9 @@ fn refresh_tray_menu(app: &tauri::AppHandle) -> Result<(), String> {
         let state = app.state::<TrayPlaybackState>();
         let playback = state.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let tooltip = if runtime_player_enabled() && playback.playable {
-            format!("Ultimate Music Studio · {}", playback.title)
+            format!("ACE Flash Studio · {}", playback.title)
         } else {
-            "Ultimate Music Studio".into()
+            "ACE Flash Studio".into()
         };
         let _ = tray.set_tooltip(Some(tooltip));
     }
@@ -878,7 +879,7 @@ fn build_tray(app: &tauri::AppHandle) -> Result<(), String> {
     let menu = tray_menu(app)?;
     TrayIconBuilder::with_id(TRAY_ID)
         .icon(icon)
-        .tooltip("Ultimate Music Studio")
+        .tooltip("ACE Flash Studio")
         .menu(&menu)
         // Left-click restores the studio. Right-click opens a native menu
         // that Windows automatically dismisses on outside click or Escape.
@@ -1315,7 +1316,7 @@ fn appimage_gstreamer_paths(appdir: &std::path::Path, current: impl Fn(&str) -> 
         .filter(|(name, path)| current(name).is_some_and(|value| value != *path))
         .collect();
     if !fixed.is_empty() && current("GST_REGISTRY_1_0").is_none() {
-        fixed.push(("GST_REGISTRY_1_0", cache.join("yue2-studio").join("gstreamer-registry.bin").to_string_lossy().into_owned()));
+        fixed.push(("GST_REGISTRY_1_0", cache.join("ace-flash-studio").join("gstreamer-registry.bin").to_string_lossy().into_owned()));
     }
     fixed
 }
@@ -1517,7 +1518,7 @@ pub fn run() {
                 music_server::studio_log!("failed to start the studio service: {error}");
                 if !launch.headless {
                     use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
-                    app.dialog().message(error).title("Ultimate Music Studio could not start").kind(MessageDialogKind::Error).show(|_| {});
+                    app.dialog().message(error).title("ACE Flash Studio could not start").kind(MessageDialogKind::Error).show(|_| {});
                 }
             }
             app.on_menu_event(tray_menu_event);
@@ -1547,7 +1548,7 @@ pub fn run() {
                             if let MenuItemKind::Predefined(predefined) = &entry {
                                 if predefined.text()?.starts_with("Quit") {
                                     submenu.remove(predefined)?;
-                                    submenu.append(&MenuItem::with_id(app.handle(), "quit-confirm", "Quit Ultimate Music Studio", true, Some("CmdOrCtrl+Q"))?)?;
+                                    submenu.append(&MenuItem::with_id(app.handle(), "quit-confirm", "Quit ACE Flash Studio", true, Some("CmdOrCtrl+Q"))?)?;
                                 }
                             }
                         }
@@ -1590,7 +1591,7 @@ pub fn run() {
             Ok(())
         })
         .build(context)
-        .expect("error while building Ultimate Music Studio");
+        .expect("error while building ACE Flash Studio");
 
     // A second launch ended inside `build`, its flags handed to the running studio; this process is the only studio
     // from here on. `--stop` with nothing running has nothing to stop and starts nothing.
@@ -1720,13 +1721,14 @@ mod tests {
     }
 
     #[test]
-    fn readiness_recognizes_an_existing_yue2_service_and_rejects_other_listeners() {
+    fn readiness_recognizes_ace_flash_studio_and_rejects_other_listeners() {
         use std::io::{BufRead, BufReader, Write};
         use std::net::TcpListener;
 
         for (status, body, expected) in [
-            ("200 OK", r#"{"status":"ok","runtime":"native","music_engine":{"id":"yue2-cpp","reachable":false}}"#, ServiceReadiness::YuE2),
-            ("200 OK", r#"{"status":"ok","runtime":"native","music_engine":{"id":"minimaxmusic-cpp"}}"#, ServiceReadiness::UnknownListener),
+            ("200 OK", r#"{"status":"ok","runtime":"native","studio":"ace-flash-studio","music_engine":{"id":"yue2-cpp","reachable":false}}"#, ServiceReadiness::Studio),
+            ("200 OK", r#"{"status":"ok","runtime":"native","studio":"another-studio"}"#, ServiceReadiness::UnknownListener),
+            ("200 OK", r#"{"status":"ok","runtime":"native","music_engine":{"id":"yue2-cpp"}}"#, ServiceReadiness::UnknownListener),
             ("404 Not Found", "not a studio", ServiceReadiness::UnknownListener),
         ] {
             let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
@@ -1805,12 +1807,12 @@ mod tests {
 
     #[test]
     fn the_flags_are_read_anywhere_on_the_command_line() {
-        assert_eq!(parse_launch(&["C:\\YuE2 Studio\\YuE2-Studio.exe"]), Launch::default());
-        assert_eq!(parse_launch(&["YuE2-Studio.exe", "--headless"]), Launch { headless: true, stop: false });
-        assert_eq!(parse_launch(&["YuE2-Studio.exe", "--stop"]), Launch { headless: false, stop: true });
-        assert_eq!(parse_launch(&["YuE2-Studio.exe", "--stop", "--headless"]), Launch { headless: true, stop: true });
-        assert_eq!(parse_launch(&["YuE2-Studio.exe", "--headlessly", "stop"]), Launch::default(), "whole flags only");
-        let handed_over: Vec<String> = vec!["YuE2-Studio.exe".into(), "--headless".into()];
+        assert_eq!(parse_launch(&["C:\\ACE Flash Studio\\ACE-Flash-Studio.exe"]), Launch::default());
+        assert_eq!(parse_launch(&["ACE-Flash-Studio.exe", "--headless"]), Launch { headless: true, stop: false });
+        assert_eq!(parse_launch(&["ACE-Flash-Studio.exe", "--stop"]), Launch { headless: false, stop: true });
+        assert_eq!(parse_launch(&["ACE-Flash-Studio.exe", "--stop", "--headless"]), Launch { headless: true, stop: true });
+        assert_eq!(parse_launch(&["ACE-Flash-Studio.exe", "--headlessly", "stop"]), Launch::default(), "whole flags only");
+        let handed_over: Vec<String> = vec!["ACE-Flash-Studio.exe".into(), "--headless".into()];
         assert!(parse_launch(&handed_over).headless);
     }
 
@@ -1848,7 +1850,7 @@ mod tests {
 
     #[test]
     fn close_to_tray_is_off_until_it_was_saved_on() {
-        let directory = std::env::temp_dir().join(format!("yue2-shell-settings-{}", std::process::id()));
+        let directory = std::env::temp_dir().join(format!("ace-flash-shell-settings-{}", std::process::id()));
         let path = directory.join(SHELL_SETTINGS_FILE);
         assert!(!read_close_to_tray(&path), "no file");
         write_close_to_tray(&path, true).unwrap();
@@ -1864,7 +1866,7 @@ mod tests {
 
     #[test]
     fn runtime_setting_is_off_by_default_and_preserves_existing_close_to_tray() {
-        let directory = std::env::temp_dir().join(format!("yue2-runtime-settings-{}", std::process::id()));
+        let directory = std::env::temp_dir().join(format!("ace-flash-runtime-settings-{}", std::process::id()));
         let path = directory.join(SHELL_SETTINGS_FILE);
         assert!(!read_runtime_player(&path));
         write_close_to_tray(&path, true).unwrap();
@@ -1881,7 +1883,7 @@ mod tests {
 
     #[test]
     fn gstreamer_paths_left_outside_an_extracted_appimage_point_inside_it() {
-        let appdir = std::env::temp_dir().join(format!("yue2-appdir-{}", std::process::id()));
+        let appdir = std::env::temp_dir().join(format!("ace-flash-appdir-{}", std::process::id()));
         std::fs::create_dir_all(appdir.join("usr/lib/gstreamer-1.0")).unwrap();
         let inside = |relative: &str| appdir.join(relative).to_string_lossy().into_owned();
         let cache = PathBuf::from("/home/someone/.cache");

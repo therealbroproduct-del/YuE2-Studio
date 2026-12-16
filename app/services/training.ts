@@ -159,6 +159,10 @@ export interface TrainingState {
   pack: PackFile[];
   pack_ready: boolean;
   flash_trainer_ready?: boolean;
+  /** Whether this OS/GPU has a packaged original-audio Flash preparation runtime. */
+  flash_original_supported?: boolean;
+  /** Whether the tokenizer, token head, latent encoder and preparation runtime are installed. */
+  flash_original_ready?: boolean;
   flash_limits?: { max_seconds: number; frames_per_second: number; dit_min_frames: number };
   trainer_weights_ready?: boolean;
   training_shared_weights_ready?: boolean;
@@ -274,9 +278,13 @@ export const installRvcBurnVoice = (runId: string) =>
 export const deleteInterruptedRvcRun = (runId: string) =>
   call<void>(`/v1/training/runs/${encodeURIComponent(runId)}?interrupted_rvc=true`, { method: 'DELETE' });
 export const installFlashTraining = () => call<{ started: boolean }>('/v1/training/hotstep-flash/install', { method: 'POST' });
-export const startFlashTraining = (dataset: Dataset, profile: string, settings: Record<string, number | string>, confirmed: boolean) =>
+export const installFlashOriginalTraining = () => call<{ started: boolean }>('/v1/training/hotstep-flash/original/install', { method: 'POST' });
+export type FlashTrainingSource = 'original_audio' | 'generate_from_prompts';
+export const startFlashTraining = (dataset: Dataset, profile: string, settings: Record<string, number | string>, source: FlashTrainingSource, confirmed: boolean) =>
   call<TrainingRun>('/v1/training/hotstep-flash', json('POST', {
-    dataset_id: dataset.id, name: dataset.name, flash: { profile, settings }, generate_from_prompts: confirmed,
+    dataset_id: dataset.id, name: dataset.name, flash: { profile, settings },
+    original_audio: source === 'original_audio',
+    generate_from_prompts: source === 'generate_from_prompts' && confirmed,
   }));
 
 export interface Sa3TrainingStatus {

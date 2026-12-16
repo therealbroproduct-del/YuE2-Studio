@@ -9,7 +9,7 @@ use tokio::{
 };
 
 #[tokio::test]
-async fn reopening_with_a_cloud_provider_keeps_the_original_request_without_a_phantom_retry() {
+async fn reopening_cancels_legacy_generation_jobs_without_a_phantom_retry() {
     let data = tempfile::tempdir().unwrap();
     let engine = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let engine_port = engine.local_addr().unwrap().port();
@@ -78,7 +78,7 @@ async fn reopening_with_a_cloud_provider_keeps_the_original_request_without_a_ph
     studio.kill().await.unwrap();
     assert!(replacement.is_none(), "{message}");
     assert!(
-        message.contains("yue2-cpp") && message.contains("openrouter"),
+        message.contains("ACE Flash Studio accepts only ACE Music V1 Flash"),
         "{message}"
     );
     assert_eq!(

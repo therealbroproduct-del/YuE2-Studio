@@ -416,7 +416,7 @@ function NativeUnavailableView({ title, detail }: { title: string; detail: strin
   return (
     <div className="flex h-full min-h-0 flex-1 items-center justify-center overflow-y-auto bg-white px-6 py-10 dark:bg-suno">
       <section className="w-full max-w-xl rounded-2xl border border-amber-500/30 bg-amber-500/5 p-6 text-center shadow-xs">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-amber-600 dark:text-amber-400">Ultimate Music Studio</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-amber-600 dark:text-amber-400">ACE Flash Studio</p>
         <h1 className="mt-2 text-xl font-bold text-zinc-950 dark:text-white">{title}</h1>
         <p className="mt-3 text-sm leading-6 text-zinc-600 dark:text-zinc-300">{detail}</p>
       </section>
@@ -459,16 +459,12 @@ function AppContent() {
   const leftPanel = useResizablePanel('create', 420, Math.min(320, createMax), createMax, 'left', t('createMusic'), CREATE_MAX_SHARE);
   const rightPanel = useResizablePanel('details', 400, 320, 1200, 'right', t('songDetails'));
   const [nativeSetupReady, setNativeSetupReady] = useState(false);
-  const [musicEngine, setMusicEngine] = useState<MusicEngine>(() => {
-    try {
-      const engine = localStorage.getItem('studio.musicEngine');
-      return isMusicEngine(engine) ? engine : 'local';
-    } catch { return 'local'; }
-  });
+  const [musicEngine, setMusicEngine] = useState<MusicEngine>('hotstep');
   const [pairBadge, setPairBadge] = useState<import('./services/musicPair').PairBadge>();
-  const [enteredOtherEditor, setEnteredOtherEditor] = useState(musicEngine !== 'local');
-  const chooseMusicEngine = (engine: MusicEngine) => {
-    if (engine !== 'local') setEnteredOtherEditor(true);
+  const [enteredOtherEditor, setEnteredOtherEditor] = useState(true);
+  const chooseMusicEngine = (_engine: MusicEngine) => {
+    const engine: MusicEngine = 'hotstep';
+    setEnteredOtherEditor(true);
     setMusicEngine(engine);
     try { localStorage.setItem('studio.musicEngine', engine); } catch { /* Keep the session choice. */ }
   };
@@ -2065,7 +2061,7 @@ function AppContent() {
           onGenerateEffect={generations.generate} generationBusy={generations.queueBusy} />;
 
       case 'adapters':
-        return <AdaptersPage />;
+        return <AdaptersPage flashOnly />;
 
       case 'voices':
         return <VoicesPage key={rvcSongId ?? ''} initialSongId={rvcSongId ?? undefined} onSaved={libraryChanged} onDisplayedJobChange={setDisplayedRvcJobId}
@@ -2173,7 +2169,6 @@ function AppContent() {
         // is a decision to make, and an engine coming up is a wait to sit
         // through. They used to be the same page, which made a running studio
         // look like it owed 26 GB.
-        if (nativeModels === 'offline') return <StudioOffline />;
         if (!nativeSetupReady && !enteredOtherEditor && setupQuery.data?.engine_paused !== true) {
           // Until the studio has answered, and while the engine is coming up,
           // this is a wait - not a decision. The download page appears only
@@ -2216,11 +2211,8 @@ function AppContent() {
               <CreatePanel
                 musicEngine={musicEngine}
                 onMusicEngineChange={chooseMusicEngine}
+                flashOnly
                 onPairBadge={setPairBadge}
-                onOpenEngines={(engine) => {
-                  setSettingsSection('engines:' + engine);
-                  setShowSettingsModal(true);
-                }}
                 onGenerate={generations.generate}
                 onCancelJob={generations.cancel}
                 onCancelAll={() => void generations.cancelAll()}
@@ -2405,19 +2397,8 @@ function AppContent() {
           onToggleTheme={toggleTheme}
           user={user}
           onOpenSettings={() => setShowSettingsModal(true)}
-          onOpenEngines={() => {
-            setSettingsSection('engines');
-            setShowSettingsModal(true);
-            if (isMobile) setShowLeftSidebar(false);
-          }}
-          onOpenUpdates={() => {
-            setUpdateShown(true);
-            if (isMobile) setShowLeftSidebar(false);
-          }}
           isOpen={showLeftSidebar}
           onToggle={() => setShowLeftSidebar(!showLeftSidebar)}
-          journalOpen={journalOpen}
-          onToggleJournal={() => setJournalOpen(open => !open)}
         />
 
         {updateShown && (
@@ -2590,6 +2571,7 @@ function AppContent() {
         onClose={() => setShowSettingsModal(false)}
         theme={theme}
         onToggleTheme={toggleTheme}
+        flashOnly
       />
 
       {/* Mobile Details Modal */}

@@ -18,6 +18,7 @@ const pick = async (host: HTMLElement, label: string, option: string) => {
 it('keeps at least one matching Flash song for training without changing the requested holdout', async () => {
   let changed = false;
   const state = {
+    flash_original_supported: true, flash_original_ready: true,
     flash_limits: { max_seconds: 600, frames_per_second: 25, dit_min_frames: 8 },
     pack: [], card_trains: true, flash_trainer_ready: true, listen: { ready: true }, runs: [],
     recipe_defaults: {}, recipe_fields: [],
@@ -26,9 +27,13 @@ it('keeps at least one matching Flash song for training without changing the req
     })) }],
   };
   vi.stubGlobal('fetch', async (url: string) => Response.json(url === '/v1/training' ? state : {
-    engine: 'hotstep', profiles: changed
-      ? [{ id: 'bf16', label: 'BF16', ready: true, recipe: { trainer: 'flash-lm-train' } }]
-      : ['q4', 'q8'].map(id => ({ id, label: id.toUpperCase(), ready: true, recipe: { trainer: 'flash-lm-train', dit_adapter_format: 'flash-dit-lora-v1' } })),
+    engine: 'hotstep',
+    profiles: [
+      ...(!changed ? ['q4', 'q8'].map(id => ({ id, label: id.toUpperCase(), ready: true,
+        recipe: { family: 'ace_music', trainer: 'flash-lm-train', dit_adapter_format: 'flash-dit-lora-v1' } })) : []),
+      { id: 'hotstep-flash-bf16', label: 'BF16', ready: true,
+        recipe: { family: 'ace_music', trainer: 'flash-lm-train', dit_adapter_format: 'flash-dit-lora-v1' } },
+    ],
   }));
   const host = document.body.appendChild(document.createElement('div'));
   const root = createRoot(host);
@@ -38,11 +43,9 @@ it('keeps at least one matching Flash song for training without changing the req
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
   try {
-    await act(async () => root.render(<TrainingPanel />));
+    await act(async () => root.render(<TrainingPanel flashOnly />));
     await act(async () => button('Three songs').click());
     await act(async () => button('2 · trainingStepTrain').click());
-    await pick(host, 'Training engine', 'ACE Music V1 Flash · HOT-Step');
-    await pick(host, 'ACE Music V1 Flash · HOT-Step', 'Q8');
     const holdout = host.querySelector<HTMLInputElement>('form input[aria-invalid="true"]')!;
     expect(holdout.value).toBe('3');
     expect(holdout.max).toBe('2');
@@ -70,9 +73,10 @@ it('keeps at least one matching Flash song for training without changing the req
     expect(button('trainingStart').disabled).toBe(true);
     changed = true;
     await act(async () => { window.dispatchEvent(new Event(MUSIC_CATALOGUE_CHANGED)); });
-    expect(field(host, 'ACE Music V1 Flash · HOT-Step')?.value).toBe('BF16');
-    expect(host.textContent).not.toContain('Gradient accumulation');
-    expect(host.textContent).toContain('Held out');
+    expect(host.textContent).toContain('ACE Music V1 Flash · HOT-Step · BF16');
+    expect(field(host, 'LoRA target')?.value).toBe('DiT');
+    expect(host.textContent).toContain('Gradient accumulation');
+    expect(host.textContent).not.toContain('Held out');
     expect(button('trainingStart').disabled).toBe(true);
   } finally {
     await act(async () => root.unmount());
