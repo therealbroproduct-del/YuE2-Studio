@@ -4525,23 +4525,12 @@ mod tests {
         library.set_song_liked_at(&without_rating.id, true, Some("100")).unwrap().unwrap();
         library.set_song_rating(&low.id, Some(3)).unwrap().unwrap();
         library.set_song_rating(&unrelated.id, Some(5)).unwrap().unwrap();
-        let rvc_installer = std::sync::Arc::new(crate::rvc_apply::Installer::default());
-        let rvc_cancel = {
-            let installer = rvc_installer.clone();
-            let downloader = std::sync::Arc::new(crate::downloads::Downloader::new(folder.path().join("models")));
-            move || {
-                let installer = installer.clone();
-                let downloader = downloader.clone();
-                async move { installer.cancel(&downloader).await }
-            }
-        };
         let app = Router::new()
             .route("/v1/library/songs", axum::routing::get(crate::library_songs))
             .route("/v1/library/songs/{id}", axum::routing::get(crate::library_song))
             .route("/v1/library/songs/{id}/rating", axum::routing::put(crate::set_library_song_rating))
             .route("/v1/library/songs/{id}/liked", axum::routing::put(crate::set_library_song_liked))
             .route("/v1/library/liked", axum::routing::get(crate::library_liked))
-            .route("/v1/rvc/apply/setup", axum::routing::delete(rvc_cancel))
             .route("/v1/seed-vc/install", axum::routing::delete(crate::seed_vc::cancel_install))
             .route("/v1/journal", axum::routing::post(crate::write_journal))
             .with_state(library.clone());
@@ -4653,19 +4642,13 @@ mod tests {
             }), "{tool}");
         };
         for (tool, path) in [
-            ("rvc_apply_install_cancel", "/v1/rvc/apply/setup"),
             ("seed_vc_install_cancel", "/v1/seed-vc/install"),
         ] {
-            let rvc_installer = &rvc_installer;
             let set_installing = |installing: bool| async move {
-                if tool == "rvc_apply_install_cancel" {
-                    rvc_installer.set_mock_install(installing).await;
-                } else {
-                    let attempt = installing.then(|| {
-                        (crate::seed_vc::Converter::SeedVc, tokio::sync::watch::channel(false).0)
-                    });
-                    crate::seed_vc::set_mock_install(attempt).await;
-                }
+                let attempt = installing.then(|| {
+                    (crate::seed_vc::Converter::SeedVc, tokio::sync::watch::channel(false).0)
+                });
+                crate::seed_vc::set_mock_install(attempt).await;
             };
             let before = library.journal(10).unwrap().len();
             check_cancel(tool, false, false).await;
