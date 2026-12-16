@@ -2250,6 +2250,7 @@ pub async fn serve_on_port(port: u16) -> anyhow::Result<()> {
         .route("/v1/training/hotstep-sa3", get(hotstep_sa3_training::status).post(hotstep_sa3_training::start))
         .route("/v1/training/hotstep-flash", post(training::flash::start))
         .route("/v1/training/hotstep-flash/install", post(install_flash_training))
+        .route("/v1/training/hotstep-flash/original/install", post(install_flash_original_training))
         .route("/v1/training/hotstep-sa3/install", post(hotstep_sa3_training::install))
         .route("/v1/training/hotstep-heartmula", get(hotstep_sa3_training::heartmula_status).post(hotstep_sa3_training::heartmula_start))
         .route("/v1/training/hotstep-heartmula/install", post(hotstep_sa3_training::heartmula_install))
@@ -5060,6 +5061,31 @@ async fn install_flash_training(State(state): State<AppState>) -> Result<Json<Va
         }
         if let Err(error) = state.training.flash_trainer() {
             state.training.downloader().fail_attempt(training::SCOPE, attempt, format!("Flash training tools: {error:#}"));
+            return;
+        }
+        finish_training_install(&state, training::SCOPE, false, false).await;
+    });
+    Ok(Json(serde_json::json!({ "started": true })))
+}
+
+async fn install_flash_original_training(State(state): State<AppState>) -> Result<Json<Value>, (StatusCode, Json<ApiError>)> {
+    if let Some(refusal) = trainer_card_refusal() {
+        return Err(api_error(StatusCode::CONFLICT, refusal));
+    }
+    ensure!(state.training.flash_original_supported(),
+        "Original-audio Flash preparation is not supported on this system.");
+    state.training.validate_pack_install().map_err(training_error)?;
+    let (attempt, transfer) = state.training.queue_flash_original_tools().map_err(training_error)?;
+    tokio::spawn(async move {
+        if !transfer.await {
+            return;
+        }
+        if !state.training.flash_original_ready() {
+            state.training.downloader().fail_attempt(
+                training::SCOPE,
+                attempt,
+                "Flash original-audio preparation did not pass its installation check".into(),
+            );
             return;
         }
         finish_training_install(&state, training::SCOPE, false, false).await;

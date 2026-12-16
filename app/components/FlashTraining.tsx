@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Language } from '../i18n/translations';
 import { useCatalogueRevision, useProfileCatalog } from '../services/nativeMusicProfiles';
-import { installFlashTraining, startFlashTraining, type Dataset, type FlashTrainingSource, type TrainingState } from '../services/training';
+import { installFlashOriginalTraining, installFlashTraining, startFlashTraining, type Dataset, type FlashTrainingSource, type TrainingState } from '../services/training';
 import { sa3TrainingText } from './HotStepSa3Training';
 import { Select } from './kit/Select';
 
@@ -125,10 +125,11 @@ export function FlashTraining({ dataset, state, busy, language, labels, card, co
   const invalid = matching.find(item => !item.style.trim() || (!item.instrumental && !item.lyrics.trim())
     || (limits && Math.floor(Math.min(item.seconds, limits.max_seconds) * limits.frames_per_second)
       < (dit ? limits.dit_min_frames : settings.window)));
-  const perform = async (install: boolean) => {
+  const perform = async (install: 'trainer' | 'original' | false) => {
     setSending(true);
     try {
-      if (install) { await installFlashTraining(); onRefresh(); }
+      if (install === 'trainer') { await installFlashTraining(); onRefresh(); }
+      else if (install === 'original') { await installFlashOriginalTraining(); onRefresh(); }
       else {
         const { accum, holdout, chunk, ...common } = settings;
         await startFlashTraining(dataset, profile, { ...common, target, ...(dit ? { accum } : { holdout, chunk }) }, effectiveSource, confirmed);
@@ -148,7 +149,7 @@ export function FlashTraining({ dataset, state, busy, language, labels, card, co
   if (!profiles.length) return <p>{text[1]}</p>;
   const downloading = state.download && !state.download.done;
   if (!state.flash_trainer_ready) return <button type="button" disabled={busy || sending || !!downloading} className={primary}
-    onClick={() => void perform(true)}>{shared[downloading ? 5 : 4]}</button>;
+    onClick={() => void perform('trainer')}>{shared[downloading ? 5 : 4]}</button>;
   const canTrain = confirmed && (effectiveSource !== 'original_audio' || originalReady)
     && (!dit || supportsDit) && !busy && !sending && !invalid && !invalidHoldout && profiles.some(p => p.id === profile);
   return <form className={card + ' space-y-3'} onSubmit={e => { e.preventDefault(); if (canTrain) void perform(false); }}>
@@ -194,7 +195,7 @@ export function FlashTraining({ dataset, state, busy, language, labels, card, co
       {invalid && <> · {text[11]}: {invalid.title}</>}</p>
     <label className="flex items-center gap-2 text-sm"><input required type="checkbox" checked={confirmed} onChange={e => confirm(e.target.checked)} />{source === 'original_audio' ? sourceText.confirmOriginal : sourceText.confirmGenerated}</label>
     {originalSupported && !originalReady && <button type="button" className={primary} disabled={busy || sending || !!downloading}
-      onClick={() => void perform(true)}>{sourceText.installOriginal}</button>}
+      onClick={() => void perform('original')}>{sourceText.installOriginal}</button>}
     <button className={primary} disabled={!canTrain}>{labels.start}</button>
   </form>;
 }

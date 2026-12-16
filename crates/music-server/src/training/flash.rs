@@ -518,7 +518,9 @@ fn original_audio_dataset(dataset: &Dataset, settings: &Settings, folder: &Path)
             item.title
         );
         ensure!(item.seconds.is_finite() && item.seconds > 0., "Invalid duration: {}", item.title);
-        let duration = item.seconds.min(MAX_SECONDS);
+        ensure!(item.seconds <= MAX_SECONDS,
+            "Recording exceeds Flash's 10-minute limit: {}", item.title);
+        let duration = item.seconds;
         ensure!(
             (duration * FRAMES_PER_SECOND).floor()
                 >= f64::from(if settings.target == Target::Dit { DIT_MIN_FRAMES } else { settings.window() }),
@@ -540,7 +542,7 @@ fn original_audio_dataset(dataset: &Dataset, settings: &Settings, folder: &Path)
             "caption": item.style,
             "lyrics": if item.instrumental { "" } else { &item.lyrics },
             "duration": duration,
-            "language": "russian",
+            "language": "ru",
         }));
     }
     ensure!(
@@ -725,14 +727,21 @@ impl Training {
         crate::downloads::RequestId,
         impl std::future::Future<Output = bool> + use<>,
     ) {
-        let pack = super::selected_pack();
-        let mut assets = vec![&pack[0]];
-        // Original-audio preparation currently ships Windows CUDA packages.
-        // Keep the existing synthetic Flash trainer installable elsewhere.
-        if let Ok(runtime) = flash_prepare_runtime_asset() {
-            assets.extend([&FLASH_MERT, &FLASH_TOKEN_HEAD, &FLASH_LATENT_ENCODER, runtime]);
-        }
-        self.downloader.queue_set_with_id(super::SCOPE.into(), assets)
+        let asset = &super::selected_pack()[0];
+        self.downloader.queue_set_with_id(super::SCOPE.into(), vec![asset])
+    }
+
+    pub(crate) fn queue_flash_original_tools(&self) -> Result<(
+        crate::downloads::RequestId,
+        impl std::future::Future<Output = bool> + use<>,
+    )> {
+        let runtime = flash_prepare_runtime_asset()?;
+        Ok(self.downloader.queue_set_with_id(super::SCOPE.into(), vec![
+            &FLASH_MERT,
+            &FLASH_TOKEN_HEAD,
+            &FLASH_LATENT_ENCODER,
+            runtime,
+        ]))
     }
 
     pub(crate) fn flash_original_ready(&self) -> bool {
@@ -978,6 +987,49 @@ mod tests {
             incomplete[key] = serde_json::Value::Null;
             assert!(confirmed_song(&prompt, &incomplete).is_err(), "{key}");
         }
+    }
+
+    #[test]
+    fn original_audio_corpus_uses_the_dataset_recordings_and_keeps_order() {
+        let root = tempfile::tempdir().unwrap();
+        let audio = root.path().join("audio");
+        fs::create_dir_all(&audio).unwrap();
+        fs::write(audio.join("voice.wav"), b"original audio").unwrap();
+        fs::write(audio.join("instrumental.wav"), b"original instrumental").unwrap();
+        let dataset: Dataset = serde_json::from_value(serde_json::json!({
+            "id": "demo", "name": "demo", "created_at": "today", "items": [
+                {"id":"one","title":"Voice","file":"voice.wav","seconds":120,
+                 "lyrics":"мой текст","style":"melancholic underground trap",
+                 "lyrics_state":"done","style_state":"done"},
+                {"id":"two","title":"Instrumental","file":"instrumental.wav","seconds":90,
+                 "instrumental":true,"lyrics":"","style":"dark piano instrumental",
+                 "lyrics_state":"done","style_state":"done"}
+            ]
+        })).unwrap();
+        let settings = Settings { holdout: 0, caption_filter: "trap".into(), ..Settings::default() };
+        let (bytes, count) = original_audio_dataset(&dataset, &settings, root.path()).unwrap();
+        let payload: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(count, 1);
+        assert_eq!(payload["samples"].as_array().unwrap().len(), 1);
+        let sample = &payload["samples"][0];
+        assert_eq!(sample["caption"], "melancholic underground trap");
+        assert_eq!(sample["lyrics"], "мой текст");
+        assert_eq!(sample["language"], "ru");
+        assert_eq!(sample["audio_path"], audio.join("voice.wav").canonicalize().unwrap().to_string_lossy().as_ref());
+    }
+
+    #[test]
+    fn original_audio_corpus_rejects_paths_outside_the_dataset_audio_folder() {
+        let root = tempfile::tempdir().unwrap();
+        fs::create_dir_all(root.path().join("audio")).unwrap();
+        let dataset: Dataset = serde_json::from_value(serde_json::json!({
+            "id": "demo", "name": "demo", "created_at": "today", "items": [
+                {"id":"one","title":"Escape","file":"../outside.wav","seconds":120,
+                 "lyrics":"мой текст","style":"trap","lyrics_state":"done","style_state":"done"}
+            ]
+        })).unwrap();
+        let settings = Settings { holdout: 0, ..Settings::default() };
+        assert!(original_audio_dataset(&dataset, &settings, root.path()).is_err());
     }
 
     #[test]

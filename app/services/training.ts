@@ -278,6 +278,7 @@ export const installRvcBurnVoice = (runId: string) =>
 export const deleteInterruptedRvcRun = (runId: string) =>
   call<void>(`/v1/training/runs/${encodeURIComponent(runId)}?interrupted_rvc=true`, { method: 'DELETE' });
 export const installFlashTraining = () => call<{ started: boolean }>('/v1/training/hotstep-flash/install', { method: 'POST' });
+export const installFlashOriginalTraining = () => call<{ started: boolean }>('/v1/training/hotstep-flash/original/install', { method: 'POST' });
 export type FlashTrainingSource = 'original_audio' | 'generate_from_prompts';
 export const startFlashTraining = (dataset: Dataset, profile: string, settings: Record<string, number | string>, source: FlashTrainingSource, confirmed: boolean) =>
   call<TrainingRun>('/v1/training/hotstep-flash', json('POST', {
