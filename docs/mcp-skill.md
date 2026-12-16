@@ -280,7 +280,12 @@ voice cloning or training from the original recordings. HOT-Step generates
 new songs from styles, lyrics (or instrumental flags) and durations. It then
 trains an LM adapter from tokens or a DiT adapter from the corresponding latent frames. Check `training_status` for
 `card_trains` and `flash_trainer_ready`. If needed, install only the tools
-and CUDA runtime with `hotstep_flash_training_install`. Select a ready profile from
+and CUDA runtime with `hotstep_flash_training_install`. For the app's original-audio
+preparation workflow on supported Windows NVIDIA systems, install its additional assets
+with `hotstep_flash_original_training_install` only after explicit approval; check
+`training_status.flash_original_supported` and `flash_original_ready` before starting.
+The original-audio workflow is selected in the desktop training screen; the MCP start
+schema below remains limited to synthetic training. Select a ready profile from
 `hotstep_cover_profiles` with `recipe.trainer = "flash-lm-train"`.
 Pass `dataset_id`, `generate_from_prompts: true` and
 `flash: {profile: "<profile id>", settings: {}}` to
