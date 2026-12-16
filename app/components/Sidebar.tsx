@@ -1,12 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { useUpdateCount } from './UpdateScreen';
-import { useUnseenNews } from '../services/newsSeen';
 import { selectedPairBadge } from '../services/musicPair';
-import { sidebarBadgeStrings } from '../i18n/sidebarBadges';
 import { useOpenRouterSettings, useSetupStatus } from '../services/studioQueries';
-import { Cpu, Disc, Layers, Library, Mic, Moon, Newspaper, ScrollText, Search, SlidersHorizontal, Sun } from 'lucide-react';
-import { enginePageStrings, modelPageLabels } from '../i18n/enginePage';
-import { voicesPageStrings } from '../i18n/voicesPage';
+import { Disc, Layers, Library, Moon, Sun } from 'lucide-react';
 import { ruFixSettings } from '../i18n/ruFixSettings';
 import { View } from '../types';
 import { useI18n } from '../context/I18nContext';
@@ -24,14 +19,8 @@ interface SidebarProps {
   onToggleTheme: () => void;
   user?: { username: string; isAdmin?: boolean; avatar_url?: string } | null;
   onOpenSettings?: () => void;
-  onOpenEngines?: () => void;
-  /** The update screen, where one button downloads everything the update needs. */
-  onOpenUpdates?: () => void;
   isOpen?: boolean;
   onToggle?: () => void;
-  /** The journal: whether it is open. */
-  journalOpen?: boolean;
-  onToggleJournal?: () => void;
 }
 
 type NativeSetupStatus = {
@@ -130,18 +119,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onToggleTheme,
   user,
   onOpenSettings,
-  onOpenEngines,
-  onOpenUpdates,
   isOpen = true,
   onToggle,
-  journalOpen = false,
-  onToggleJournal,
 }) => {
   const { t, language } = useI18n();
   const activeView = updateShown ? undefined : currentView;
-  const { pending_catalogue: pendingCatalogue, portable } = useSetupStatus<{ pending_catalogue?: number | null; portable?: boolean }>().data ?? {};
-  const updates = useUpdateCount() + (pendingCatalogue ? 1 : 0);
-  const unseenNews = useUnseenNews(language);
+  const { portable } = useSetupStatus<{ portable?: boolean }>().data ?? {};
   const shownName = user?.username || ruFixSettings[language].defaultLocalDisplayName;
 
   return (
@@ -154,14 +137,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="mb-6 flex min-w-0 items-center justify-between gap-2 px-3">
           <div className="flex min-w-0 items-center gap-3">
             {/* The studio mark: the application icon. */}
-            <button type="button" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[11px] transition-transform hover:scale-105" onClick={() => onNavigate('create')} title="Ultimate Music Studio (UMS)">
+            <button type="button" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[11px] transition-transform hover:scale-105" onClick={() => onNavigate('create')} title="ACE Flash Studio">
               {/* The application's own icon, so the window and the taskbar
                   show the same mark. */}
               <img src="/brand/yue2.png" alt="" className="h-10 w-10" />
             </button>
             {isOpen && (
               <span className="flex min-w-0 flex-col" title="Ultimate Music Studio (UMS)">
-                <span className="text-[13px] font-bold leading-[1.15] text-zinc-900 dark:text-white">Ultimate Music Studio</span>
+                <span className="text-[13px] font-bold leading-[1.15] text-zinc-900 dark:text-white">ACE Flash Studio</span>
                 <span className="flex flex-wrap gap-x-1.5 text-[10px] font-medium leading-4 text-zinc-500 dark:text-zinc-400"><span>v{__APP_VERSION__}</span>{portable && <span>{t('portableEdition')}</span>}</span>
               </span>
             )}
@@ -178,15 +161,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <nav className="flex min-h-0 w-full flex-1 flex-col gap-2 overflow-y-auto px-3">
           <NavItem icon={<Disc size={20} />} label={t('create')} active={activeView === 'create'} onClick={() => onNavigate('create')} isExpanded={isOpen} />
           <NavItem icon={<Library size={20} />} label={t('library')} active={activeView === 'library'} onClick={() => onNavigate('library')} isExpanded={isOpen} />
-          <NavItem icon={<Search size={20} />} label={t('search')} active={activeView === 'search'} onClick={() => onNavigate('search')} isExpanded={isOpen} />
           <NavItem icon={<Layers size={20} />} label={t('adaptersNav')} active={activeView === 'adapters'} onClick={() => onNavigate('adapters')} isExpanded={isOpen} />
-          <NavItem icon={<Mic size={20} />} label={voicesPageStrings[language].nav} active={activeView === 'voices'} onClick={() => onNavigate('voices')} isExpanded={isOpen} />
-          <NavItem icon={<SlidersHorizontal size={20} />} label={t('studioTools')} active={activeView === 'tools'} onClick={() => onNavigate('tools')} isExpanded={isOpen} />
-          {onOpenEngines && <NavItem icon={<Cpu size={20} />} label={enginePageStrings[language][0]} shortLabel={modelPageLabels[language].shortNav} active={updateShown}
-            onClick={!pendingCatalogue && updates > 0 && onOpenUpdates ? onOpenUpdates : onOpenEngines} isExpanded={isOpen} badge={updates} badgeLabel={sidebarBadgeStrings[language].updates(updates)} />}
-          <NavItem icon={<Newspaper size={20} />} label={t('news')} active={activeView === 'news'} onClick={() => onNavigate('news')} isExpanded={isOpen}
-            badge={unseenNews} badgeLabel={sidebarBadgeStrings[language].news(unseenNews)} />
-          {onToggleJournal && <NavItem icon={<ScrollText size={20} />} label={t('journal')} active={journalOpen && !updateShown} opens={journalOpen} onClick={onToggleJournal} isExpanded={isOpen} />}
 
           <div className="mt-auto flex flex-col gap-2">
             {/* the files panel docks its chip here */}
